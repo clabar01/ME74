@@ -1,6 +1,6 @@
 # ME74 radios: LoRa + ESP-NOW
 
-Just the two radio links from `ME74_combined`, since both need two boards.
+Just the two radio links from the combined firmware (`../combined_firmware`), since both need two boards.
 Flash `node1` on one board and `node2` on the other (same code; only the LoRa
 node number differs). If the LoRa radio isn't wired, ESP-NOW still runs.
 

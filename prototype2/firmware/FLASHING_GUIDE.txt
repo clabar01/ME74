@@ -1,0 +1,149 @@
+ME74 v5 FIRMWARE UPLOAD AND BENCH CHECK
+For Seeed Studio XIAO ESP32-S3 boards
+
+Save any existing logs before changing firmware or partitions. The moving-node
+project uses about 5.9 MB of flash for logs. A partition change can destroy old
+logs. Do not use Erase Flash, eraseall, or formatlogs to troubleshoot until the
+data you need has been backed up.
+
+1. PREPARE THE PROJECTS
+
+Extract the entire testing kit. Install VS Code with the PlatformIO IDE extension
+if it is not already available. The first build needs internet to download the
+pinned ESP32 platform and libraries. Do this before test day.
+
+Keep this layout together:
+
+  prototype2/firmware/
+    moving_nodes/
+      platformio.ini
+      partitions_logs.csv
+      src/main.cpp
+    fixed_anchors/
+      platformio.ini
+      src/main.cpp
+    common/
+      gps_link.h
+      radio_protocol.h
+      recording_button.h
+      storage_safety.h
+      transfer_checksum.h
+
+Open the individual project folder containing platformio.ini in VS Code.
+Do not move its src folder away from the adjacent common folder.
+
+2. FLASH ONE LABELED BOARD AT A TIME
+
+Connect only the intended board using a USB data cable. Close the dashboard's
+USB connection and any serial monitor before uploading.
+
+Physical board        Project folder                 PlatformIO environment
+Moving node D1        moving_nodes             drone1
+Moving node D2        moving_nodes             drone2
+Fixed anchor A        fixed_anchors            node1
+Fixed anchor B        fixed_anchors            node2
+
+In the PlatformIO sidebar choose Project Tasks > the environment above > General
+> Upload. Select the explicit environment every time; a generic Upload button
+may use the default drone1 or node1. The node3 environment is unused here.
+
+Equivalent commands in a PlatformIO terminal, run from the indicated project:
+
+  From moving_nodes:
+    pio run -e drone1 -t upload
+    pio run -e drone2 -t upload
+
+  From fixed_anchors:
+    pio run -e node1 -t upload
+    pio run -e node2 -t upload
+
+Run only the command for the board currently plugged in. Swap the board before
+running the next command. PlatformIO detects the port; if needed append, for
+example, --upload-port COM5 using the port shown for your board.
+
+All four boards must run this P2 radio configuration. Old ME74_combined firmware
+uses different radio settings and will not communicate with this setup.
+
+If upload needs manual bootloader entry, hold BOOT, press and release RESET,
+then release BOOT and retry the upload. After upload, reset normally without
+holding BOOT. During normal trials, a brief BOOT press/release controls recording.
+
+3. CONFIRM THE ID AND VERSION
+
+Open a 115200-baud serial monitor, or open 01_OPEN_DASHBOARD.html in Chrome/Edge
+and use the USB console under More. Send commands as complete lines.
+
+On each moving node, send status. Check:
+  - D1 has radio address 101; D2 has radio address 102.
+  - Firmware is p2-peer-v5.
+  - Logging is no after power-up, and storage is mounted with writer ready.
+  - Radio is ok and IMU reaches running while the board is still.
+
+On each fixed anchor, send status. It identifies Node A or Node B and reports
+beacons sent. The startup banner also shows radio address 1 or 2. A fixed anchor
+does not report the moving firmware's p2-peer-v5 version string.
+
+4. CHECK ALL FOUR BOARDS TOGETHER
+
+Power A, B, D1, and D2. Outdoors with sky view, send status to each moving node.
+Check that it hears A and B and its moving peer, the IMU is running, and GPS has
+a fresh fix. GPS acquisition can take time; the recording LED is not a GPS light.
+Use gps for GPS diagnostics or gpsscan to restart baud discovery if necessary.
+
+Also test anchor positioning before the field day. Connect moving node D1 to the
+dashboard by USB while its GPS has sky view. In More > General, choose D1 under
+"Set node" GPS source. The moving firmware streams fresh GPS positions over USB
+even while recording is stopped. Confirm the dashboard receives live GPS, then
+hold the GPS antenna at the anchor location while Set node in Setup collects its
+average.
+Check that the saved position is marked GPS, rather than Laptop. Repeat at B.
+The source must match the connected moving board: choose D2 if using D2 instead.
+
+Test each moving node on its battery:
+  a. Power it up without USB. It should be idle, with the user LED off when healthy.
+  b. Press and release BOOT. Support it level and still until the fast calibration
+     blink becomes a slow blink (about one complete blink per second).
+  c. Record a short walk with both anchors and the other moving node powered.
+  d. Press and release BOOT again. Wait until the healthy user LED is off.
+  e. Keep the battery connected, attach USB, and press Read log from drone.
+  f. Verify a saved raw log for the correct D1/D2, with GPS, IMU, A/B signal, and
+     direct peer signal. Repeat for the other moving node.
+
+Adding USB should not start another recording. Downloading normally takes the
+newest file; use list to inspect stored files. Erase logs only once all needed
+files have been saved. Erase logs on drone deletes every log on that board.
+
+Supported XIAO rechargeable battery wiring allows the battery to remain connected
+at BAT+/BAT- while USB is attached. This assumes the normal battery connection,
+not an external supply wired directly to the 3V3/5V rails. See Seeed's board guide:
+https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/
+
+5. WIRING REFERENCE
+
+Part                Signal                         XIAO pin
+RFM95 radio         SCK / MISO / MOSI               D8 / D9 / D10
+RFM95 radio         CS / RST / G0 interrupt         D3 / D2 / D1
+ICM-20948 IMU       SDA / SCL                       D4 / D5
+GPS module          GPS TX to board RX             D7 (GPIO44)
+GPS module          GPS RX to board TX             D6 (GPIO43)
+All modules         Common ground                  GND
+
+The TX and RX labels are from the GPS module's perspective. Use the power input
+and supply voltage specified for each exact module/breakout; GPS VIN requirements
+can differ from logic voltage. Do not assume every VIN accepts 3V3. Keep a common
+ground and use the existing verified wiring.
+Moving nodes require GPS and IMU for this experiment; anchors require only radio.
+
+BUILD STATUS
+
+This kit contains source, not prebuilt flash images. Source and configuration
+files are identical to the reviewed v5 projects; only the containing folder names
+are clearer. Shared-header include paths still resolve to prototype2/firmware/common.
+
+The source passed software regression tests and full compile/link/image checks
+using an alternate official Espressif Clang toolchain with the ESP32 SDK. The
+normal Xtensa GCC compiler could not launch in the Windows execution environment
+used for this work. That compiler issue remains unresolved here, and this kit
+does not include a replacement compiler. Verify a successful PlatformIO upload
+on your chosen computer before the field day. No physical board validation has
+yet been performed as part of this review.

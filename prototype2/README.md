@@ -1,65 +1,49 @@
-# ME74 Prototype 2: flight replay dashboard
+# Prototype 2 (final design)
 
-`ME74_P2_position_dashboard.html` is a single file. Open it in Chrome or Edge.
+Four Seeed XIAO ESP32-S3 boards with RFM95W LoRa radios: two fixed nodes that beacon, and two hand-carried moving nodes that log radio, IMU and GPS data to flash. A single-file dashboard downloads the logs and computes the estimates after each trial.
 
-Nothing has to be live. During a test the drones run on battery and save their readings to their own
-memory; the dashboard is for looking at a flight afterwards.
-
-1. **Set the nodes** (at the field, before flying). Stand at each stationary node and press **Set node**.
-   It places the node at the laptop's location, and if the GPS board is plugged in it averages 30 s of GPS
-   for a better fix. You can also drag a node on the satellite map.
-2. **Load a flight.** Drag the drones' log files onto the page (one file per drone), or plug a drone in
-   over USB and press **Read log from drone**.
-3. **Replay and compare.** Press play or drag the timeline. Each drone gets three positions, all compared
-   to its GPS: **radio** (LoRa signal strength to the nodes), **IMU only** (dead reckoning), and
-   **radio + IMU** (Kalman filter). "Analyze from here / to here" leaves out takeoff and landing.
-   **Save results** downloads one ZIP with every CSV, the original logs and the setup.
-
-**Demo flight** makes a fake 2.5 minute flight so you can see how it works.
-
-The satellite imagery (Esri) needs internet. Open the page once with a connection to cache it. Positions
-still work offline, just without imagery.
-
-## Log format
-
-One reading per line, starting with the board's own time in milliseconds:
+## Contents
 
 ```
-12034,RSSI,A,D1,-67              signal between node A and drone D1 (dBm)
-12040,GPS,D1,42.4075120,-71.1190400,21.4,9,0.9,153012.00
-12052,IMU,D1,t_us,ax,ay,az,gx,gy,gz,mx,my,mz,roll,pitch,heading,dt_ms,overruns
-12060,ALT,D1,8.2                 height above takeoff (m)
+prototype2/
+├── dashboard/
+│   ├── ME74_P2_dashboard.html          setup, log download, replay, calibration, results
+│   └── peer_calibration_calculator.html  fits the moving-to-moving (peer) range models
+├── firmware/
+│   ├── moving_nodes/     D1 and D2 logger (PlatformIO, envs drone1 / drone2)
+│   ├── fixed_anchors/    node A and node B beacon (PlatformIO, envs node1 / node2)
+│   ├── common/           shared headers: radio protocol, recording button, GPS, storage checks
+│   └── FLASHING_GUIDE.txt
+└── docs/
+    ├── field_procedure.pdf / .html   test-day procedure, including the three route plans
+    └── trial_log_sheet.pdf           printable log for each trial
 ```
 
-The last GPS field is the GPS's UTC time (hhmmss.ss). It lines the two drones' logs up with each other;
-without it, the logs start together and can be shifted by hand in the Flight tab.
+The field procedure was written for the testing kit before it was added here, so it refers to `04_FIRMWARE/01_MOVING_NODES_D1_D2` and `04_FIRMWARE/02_FIXED_ANCHORS_A_B`. In this repository those are `firmware/moving_nodes` and `firmware/fixed_anchors`. Keep `common/` next to both projects: the firmware includes it with a relative path.
 
-The existing ME74 firmware printout also works with a time in front of each line:
-`[IMU] LOG,...`, `[GPS] {...json...}`, and `[LORA] RX from node 1` followed by `[LORA] RSSI: -71 dBm`
-(node 1 = A, node 2 = B). Lines without a drone ID belong to the drone picked for that file.
+## Firmware
 
-**Read log from drone** sends `dump` over USB and reads lines until `END`. The firmware for this is in
-[`firmware/`](firmware/README.md): `p2_drone` (logger) and `p2_node` (beacons).
+| Board | Project | Environment | What it does |
+|---|---|---|---|
+| Fixed node A | `fixed_anchors` | `node1` | Sends a short LoRa beacon 5 times per second |
+| Fixed node B | `fixed_anchors` | `node2` | Same, with its own ID |
+| Moving node D1 | `moving_nodes` | `drone1` | Logs every beacon's RSSI, the other moving node's packets (peer link), IMU at 50 Hz and GPS with UTC time |
+| Moving node D2 | `moving_nodes` | `drone2` | Same, with its own ID |
 
-No ESP-NOW: Prototype 2 doesn't use it.
+All boards use 915 MHz, 500 kHz bandwidth and spreading factor 7. A short press of the BOOT button starts and stops a recording; the user LED blinks slowly while recording. See [`firmware/FLASHING_GUIDE.txt`](firmware/FLASHING_GUIDE.txt) for upload steps and the bench check.
 
-## IMU (merged from `ME74_dashboard_2D.html`)
+**Wiring (all boards):** RFM95W SCK D8, MISO D9, MOSI D10, CS D3, RST D2, G0 D1. **Moving nodes also:** ICM-20948 SDA D4, SCL D5; GPS TX to D7, GPS RX to D6.
 
-Same dead reckoning math as the 2D IMU dashboard: gravity removed with roll, pitch and heading, integrated
-twice, velocity set to zero whenever the IMU is still, and each move's leftover drift taken back out when it
-stops. The IMU zeros the first time the drone sits still in the log (or wherever you press "Zero IMU here").
-Under Setup, set which way the nose (IMU X axis) points when it zeros, since the firmware's heading is
-relative (no magnetometer).
+## Dashboard
 
-Known limit: an accelerometer can't tell steady cruising from being stopped, so the "still" check can fire
-while a drone flies at constant speed. The radio + IMU filter only trusts "still" when it already thinks the
-drone is slow.
+Open `dashboard/ME74_P2_dashboard.html` in desktop Chrome or Edge. It works offline (satellite imagery needs internet the first time).
 
-## Editing
+- **Setup:** place the fixed nodes on the map, set the IMU direction and which side of the A-B line the routes are on.
+- **Read log from drone:** downloads the newest log from a moving node over USB.
+- **Calibrate:** fit the path loss model (RSSI at 1 m and exponent n) for each fixed node from tape-measured holds. Fit the peer models with `peer_calibration_calculator.html` and enter them here.
+- **Flight:** replay a trial and compare radio only, IMU only and radio + IMU against GPS.
+- **Save results:** one ZIP with every result CSV, the raw logs and the setup.
 
-Edit `src/dashboard.template.html`, then rebuild (Leaflet gets inlined so the map works offline):
+## Running a test
 
-```
-npm install leaflet@1.9.4
-python3 build_dashboard.py
-```
+Follow [`docs/field_procedure.pdf`](docs/field_procedure.pdf): bench check, field layout, calibration, the repeated trial loop and data download. Download both logs after every trial, and erase a board only after its logs are saved.

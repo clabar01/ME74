@@ -11,7 +11,7 @@
 //     plugged into the laptop shows the flight live (optional):
 //       12034,RSSI,A,D1,-67          drone D1 heard node A at -67 dBm (from the drone's report)
 //       12034,GPS,D1,42.40751,-71.11904,,,,   the drone's GPS (from its report)
-//       12034,RSSI,A,B,-58           this node heard node B (node-to-node, for calibration)
+//       12034,RSSI,B,A,-58           node A heard node B (sender first, receiver second)
 //       12034,LINK,A,D1,-66,8.5      this node heard drone D1's report directly
 //     On battery with no laptop this output just goes nowhere, which is fine.
 //
@@ -24,13 +24,17 @@
 // =============================================================================
 
 #include <Arduino.h>
+#include <esp_random.h>
 #include <SPI.h>
 #include <RH_RF95.h>
+#include "../../common/radio_protocol.h"
+#include <math.h>
 
 #ifndef NODE_NUM
 #define NODE_NUM 1           // set by the PlatformIO environment (node1 = A, node2 = B, ...)
 #endif
 const char NODE_LETTER = 'A' + NODE_NUM - 1;
+static_assert(NODE_NUM >= 1 && NODE_NUM <= 4, "NODE_NUM must be 1..4; flash distinct anchor IDs");
 
 #define RFM95_CS  D3
 #define RFM95_RST D2
@@ -47,6 +51,7 @@ RH_RF95 rf95(RFM95_CS, RFM95_INT);
 bool ok = false, txBusy = false;
 unsigned long nextBeacon = 0, txStart = 0, ledOffAt = 0;
 uint32_t seq = 0, sent = 0, heard = 0;
+uint32_t txTimeouts = 0;
 
 void setup() {
   Serial.begin(115200);
@@ -76,23 +81,27 @@ void setup() {
 
 void sendBeacon() {
   // 'B' + sequence number. The drones only need to know who sent it (the header).
-  uint8_t msg[5] = {'B', (uint8_t)(seq >> 24), (uint8_t)(seq >> 16), (uint8_t)(seq >> 8), (uint8_t)seq};
-  seq++;
+  uint8_t msg[p2radio::BEACON_SIZE];
+  p2radio::encodeBeacon(msg, 'B', seq++);
   rf95.setHeaderTo(RH_BROADCAST_ADDRESS);
   if (rf95.send(msg, sizeof(msg))) { txBusy = true; txStart = millis(); sent++; digitalWrite(LED_PIN, LOW); ledOffAt = millis() + 15; }
   else rf95.setModeRx();
 }
 
 // A drone's report: R,<drone>,<ms>,<rssi A>,<rssi B>,<rssi C>,<rssi D>,<lat>,<lon>,<fix>
-void printReport(const char *s, int rssi, float snr) {
+void printReport(const char *s, uint8_t from, int rssi, float snr) {
   char drone[8] = "";
   unsigned long ms = 0;
   int r[4] = {0, 0, 0, 0}, fix = 0;
   double lat = 0, lon = 0;
-  if (sscanf(s, "R,%7[^,],%lu,%d,%d,%d,%d,%lf,%lf,%d", drone, &ms, &r[0], &r[1], &r[2], &r[3], &lat, &lon, &fix) < 7) return;
+  if (sscanf(s, "R,%7[^,],%lu,%d,%d,%d,%d,%lf,%lf,%d", drone, &ms, &r[0], &r[1], &r[2], &r[3], &lat, &lon, &fix) != 10) return;
+  char expected[4];
+  snprintf(expected, sizeof(expected), "D%d", from - 100);
+  if (strcmp(drone, expected) != 0 || (fix != 0 && fix != 1)) return;
   unsigned long now = millis();
   for (int k = 0; k < 4; k++) if (r[k]) Serial.printf("%lu,RSSI,%c,%s,%d\n", now, 'A' + k, drone, r[k]);
-  if (fix) Serial.printf("%lu,GPS,%s,%.7f,%.7f\n", now, drone, lat, lon);
+  if (fix && isfinite(lat) && isfinite(lon) && fabs(lat) <= 90 && fabs(lon) <= 180)
+    Serial.printf("%lu,GPS,%s,%.7f,%.7f\n", now, drone, lat, lon);
   Serial.printf("%lu,LINK,%c,%s,%d,%.1f\n", now, NODE_LETTER, drone, rssi, snr);
 }
 
@@ -101,8 +110,8 @@ void loop() {
   if (ledOffAt && (int32_t)(millis() - ledOffAt) >= 0) { digitalWrite(LED_PIN, HIGH); ledOffAt = 0; }
 
   if (txBusy) {                                       // finish a transmission without blocking
-    if (rf95.mode() != RHGenericDriver::RHModeTx) txBusy = false;
-    else if (millis() - txStart > 500) { txBusy = false; rf95.setModeIdle(); }
+    if (rf95.mode() != RHGenericDriver::RHModeTx) { txBusy = false; rf95.setModeRx(); }
+    else if (millis() - txStart > 500) { txTimeouts++; txBusy = false; rf95.setModeIdle(); rf95.setModeRx(); }
   }
 
   if (!txBusy && rf95.available()) {
@@ -114,10 +123,16 @@ void loop() {
       int rssi = rf95.lastRssi();
       float snr = rf95.lastSNR();
       buf[len] = 0;
-      if (from >= 1 && from <= 4 && from != NODE_NUM && buf[0] == 'B')
-        Serial.printf("%lu,RSSI,%c,%c,%d,%.1f\n", millis(), NODE_LETTER, 'A' + from - 1, rssi, snr);
-      else if (from > 100 && buf[0] == 'R')
-        printReport((const char *)buf, rssi, snr);
+      uint32_t sequence = 0;
+      if (from != NODE_NUM && p2radio::decodeBeacon(buf, len, from, sequence)) {
+        if (p2radio::isAnchor(from))
+          Serial.printf("%lu,RSSI,%c,%c,%d,%.1f,%lu\n", millis(), 'A' + from - 1, NODE_LETTER, rssi, snr, (unsigned long)sequence);
+        else
+          Serial.printf("%lu,LINK,%c,D%d,%d,%.1f,%lu\n", millis(), NODE_LETTER, from - 100, rssi, snr, (unsigned long)sequence);
+      } else if (p2radio::isDrone(from) && len > 0 && buf[0] == 'R') {
+        printReport((const char *)buf, from, rssi, snr);
+      }
+      rf95.setModeRx();
     }
   }
 
@@ -132,7 +147,7 @@ void loop() {
     char c = Serial.read();
     if (c == '\n' || c == '\r') {
       line.trim();
-      if (line == "status") Serial.printf("# Node %c: %lu beacons sent, %lu packets heard\n", NODE_LETTER, (unsigned long)sent, (unsigned long)heard);
+      if (line == "status") Serial.printf("# Node %c: %lu beacons sent, %lu packets heard, %lu TX timeouts\n", NODE_LETTER, (unsigned long)sent, (unsigned long)heard, (unsigned long)txTimeouts);
       line = "";
     } else if (line.length() < 40) line += c;
   }
