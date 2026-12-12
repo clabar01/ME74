@@ -1,4 +1,4 @@
-# ME74 combined: LoRa + ESP-NOW + IMU + GPS
+# ME74 combined firmware with a second IMU (ICM-20948 + ISM330DHCX)
 
 One firmware (`src/main.cpp`) and one dashboard (`ME74_dashboard.html`) for a
 Seeed XIAO ESP32-S3 with all four parts connected. Flash the same code on both

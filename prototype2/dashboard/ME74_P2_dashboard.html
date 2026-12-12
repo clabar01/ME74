@@ -939,7 +939,8 @@ svg.leaflet-image-layer.leaflet-interactive path {
         </div>
       </div>
       <div class="card">
-        <h3>Drones</h3>
+        <h3>Moving nodes</h3>
+        <p class="hint">For these 2D passes, keep all antennas at approximately the same height. Choose the same experiment side for both moving nodes: the side of the A–B line where you will walk.</p>
         <div id="droneList" style="display:flex;flex-direction:column;gap:14px"></div>
       </div>
     </div>
@@ -962,6 +963,11 @@ svg.leaflet-image-layer.leaflet-interactive path {
       </div>
       <div id="liveCards" style="display:flex;flex-direction:column;gap:12px"></div>
       <div class="card">
+        <h3>Direct moving-to-moving range</h3>
+        <div id="peerNow"></div>
+        <p class="hint">Each direction uses the receiving radio's RSSI. This is an independent link measurement, not a subtraction of the two anchor positions. Calibrate both directions before interpreting meters.</p>
+      </div>
+      <div class="card">
         <h3>Distance from GPS during this flight</h3>
         <div class="legend" id="errLegend"></div>
         <div class="chartWrap"><canvas id="errChart" style="cursor:pointer"></canvas><div class="tip" id="errTip"></div></div>
@@ -971,6 +977,11 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
     <!-- RESULTS -->
     <div class="tabpage" id="tab-results">
+      <div class="card">
+        <h3>Direct peer range versus GPS separation</h3>
+        <div id="peerStats"></div>
+        <p class="hint">GPS is an independent reference track. In the default equal-height 2D mode, this compares horizontal separation and ignores GPS altitude. Reference fixes must be nearby; missing data stays blank. Results are in each flight's peer_ranges.csv. GPS itself has error.</p>
+      </div>
       <div class="card">
         <h3>Distance from GPS, by flight</h3>
         <div id="statsTable"></div>
@@ -988,6 +999,11 @@ svg.leaflet-image-layer.leaflet-interactive path {
 
     <!-- CALIBRATE -->
     <div class="tabpage" id="tab-cal">
+      <div class="card">
+        <h3>Moving-to-moving calibration</h3>
+        <p class="hint">Use several measured antenna-to-antenna distances with the same radio power, antennas, orientation and height as the test. Fit RSSI = A &minus; 10 n log10(distance), independently in each direction. The default A=-45, n=2 is illustrative; check “Calibrated” only after entering measured values.</p>
+        <div id="peerCalibration"></div>
+      </div>
       <div class="card">
         <h3>Why calibrate</h3>
         <p class="hint" style="margin:0">Signal strength turns into distance with two numbers per node: the signal at 1 m and how fast it
@@ -1012,7 +1028,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       <div class="card">
         <h3>Option 2: from a GPS flight</h3>
         <p class="hint" style="margin:0 0 8px">Uses every signal reading that came with a GPS fix, from all loaded flights. Fly at a mix of
-          distances from the nodes.</p>
+          distances from the nodes. Use a separate calibration run: fitting and scoring the same flight understates error.</p>
         <button id="fitGps" class="small">Fit from GPS flight data</button>
       </div>
       <div class="card" id="fitCard" style="display:none">
@@ -1044,14 +1060,16 @@ svg.leaflet-image-layer.leaflet-interactive path {
         </div>
         <div class="btns"><label class="row"><input data-s="kalman" type="checkbox"> Smooth the radio track (Kalman filter)</label></div>
         <div class="btns"><label class="row"><input data-s="fuse" type="checkbox"> Combine IMU with radio</label></div>
+        <div class="btns"><label class="row"><input data-s="planar" type="checkbox"> 2D experiment: all antennas approximately at the same height</label></div>
+        <div class="btns"><label class="row"><input data-s="stopCorrection" type="checkbox"> Stop-test mode: reset velocity when the IMU is quiet</label></div>
+        <p class="hint">Leave stop-test mode off for straight passes and steady cruising. Quiet accelerometers cannot distinguish rest from constant velocity. Hold still at startup until the initial radio position is available; both IMU and fusion start from that radio position, never GPS.</p>
         <details class="more" style="margin-top:8px"><summary>How the math works</summary>
           <p class="hint"><b>1.</b> Node positions are turned into east/north meters around the first node.</p>
           <p class="hint"><b>2.</b> Distance from signal: d = 10^((RSSI@1m &minus; RSSI) / (10&middot;n)), using the median of the last N readings.</p>
-          <p class="hint"><b>3.</b> That distance is a slant line up to the drone, so the flight height turns it into a distance along the ground.</p>
-          <p class="hint"><b>4.</b> Two nodes: the two distance circles cross at two mirror-image spots; the drone's side setting picks one and it follows the track from there.
-            Three or more nodes: least squares, no mirror problem.</p>
-          <p class="hint"><b>5.</b> IMU only: the same dead reckoning as ME74_dashboard_2D.html (gravity removed, integrated twice, velocity reset when still,
-            each move's drift taken out when it stops), turned to compass directions with the nose setting.</p>
+          <p class="hint"><b>3.</b> Equal-height 2D mode uses radio distance directly along the ground. Turn it off only for tests with independently measured height differences.</p>
+          <p class="hint"><b>4.</b> Two nodes: the two distance circles cross at two mirror-image spots; the experiment-side setting keeps the result on your test area’s side of the line.
+            Side is a known constraint, not a measured result. Three or more non-collinear nodes reduce this ambiguity.</p>
+          <p class="hint"><b>5.</b> IMU only: gravity removed and integrated twice, from an initial radio position, turned to compass directions with the nose setting. Optional stop-test mode also resets quiet velocity and retrospectively corrects stopped segments.</p>
           <p class="hint"><b>6.</b> Radio + IMU: a Kalman filter where the IMU acceleration predicts the motion and each radio fix corrects it.</p>
         </details>
       </div>
@@ -1070,6 +1088,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       </div>
       <div class="card">
         <h3>USB console <span class="spacer"></span><label class="row" style="text-transform:none;letter-spacing:0"><input id="showData" type="checkbox"> Show GPS lines</label></h3>
+        <p class="hint">P2 v5: briefly press/release BOOT on each moving board to start a recording. Keep it still until the slow blink. Press BOOT again to save and stop, then connect USB and read the log. The battery can stay connected; power-up and USB connection do not start a new recording.</p>
         <div class="btns" style="margin:0 0 8px"><button class="small" id="connBtn">Connect a board</button>
           <button class="small" id="listBtn" title="Sends list: shows the log files saved on the drone">List logs on drone</button>
           <button class="small" id="eraseBtn" title="Sends eraseall. Only after the log is safely on the laptop.">Erase logs on drone</button>
@@ -1126,29 +1145,78 @@ function idxAt(arr, t) { let lo = 0, hi = arr.length - 1, r = -1; while (lo <= h
 // Config (saved in this browser)
 // =====================================================================
 const DEFAULT_CFG = {
-  units: 'm',
+  units: 'm', planar: true,
   anchors: [
     { id: 'A', lat: null, lon: null, elev: 0, antH: 0.91, A: -45, n: 2.0, src: 'none', acc: null },
     { id: 'B', lat: null, lon: null, elev: 0, antH: 0.91, A: -45, n: 2.0, src: 'none', acc: null },
   ],
   drones: [
-    { id: 'D1', name: 'Typhoon G', altMode: 'fixed', alt: 10, side: 'auto+', noseRef: 'node:B', noseDeg: 0 },
-    { id: 'D2', name: 'Contixo F28', altMode: 'fixed', alt: 10, side: 'auto+', noseRef: 'node:B', noseDeg: 0 },
+    { id: 'D1', name: 'Moving node 1', altMode: 'fixed', alt: 1.2, side: '+', noseRef: 'node:B', noseDeg: 0 },
+    { id: 'D2', name: 'Moving node 2', altMode: 'fixed', alt: 1.2, side: '+', noseRef: 'node:B', noseDeg: 0 },
   ],
-  fuse: true, imuSigma: 0.5, imuFeed: { IMU: 'D1', IMU2: 'D2' }, tracks: { radio: true, imu: true, fused: true, gps: true },
+  fuse: true, stopCorrection: false, peerModels: {}, imuSigma: 0.5, imuFeed: { IMU: 'D1', IMU2: 'D2' }, tracks: { radio: true, imu: true, fused: true, gps: true },
   sigmaDb: 4, winN: 5, winSec: 3, kalman: true, accelSigma: 1.5, simNoise: 4,
   surveySecs: 30, trail: 30, circles: false, zones: false, layer: 'sat', speed: 4,
 };
+const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const validRadioId = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(v) && !Object.hasOwn(Object.prototype, v);
+const anchorAlias = (v) => String(Number(v)) === v && Number.isInteger(Number(v)) && +v >= 1 && +v <= MAX_ANCHORS ? +v : 0;
+const validMovingId = (v) => validRadioId(v) && !anchorAlias(v);
+const validGeo = (lat, lon) => Number.isFinite(lat) && Math.abs(lat) <= 90 && Number.isFinite(lon) && Math.abs(lon) <= 180;
+const validPathLoss = (m) => Number.isFinite(m.A) && m.A >= -150 && m.A < 0 && Number.isFinite(m.n) && m.n > 0 && m.n <= 10;
+function validateCfg(c) {
+  const need = (ok, msg) => { if (!ok) throw new Error(msg); };
+  const ids = new Set();
+  for (const a of c.anchors) {
+    need(validRadioId(a.id) && !ids.has(a.id), 'Node radio IDs must be valid and distinct.'); ids.add(a.id);
+    need(!anchorAlias(a.id) || anchorAlias(a.id) === c.anchors.indexOf(a) + 1, 'A numeric anchor ID must match its node number (1, 2, ...).');
+    need(a.lat === null || (Number.isFinite(a.lat) && Math.abs(a.lat) <= 90), 'Node latitude must be between -90 and 90.');
+    need(a.lon === null || (Number.isFinite(a.lon) && Math.abs(a.lon) <= 180), 'Node longitude must be between -180 and 180.');
+    need(Number.isFinite(a.elev) && Number.isFinite(a.antH), 'Node heights must be finite numbers.');
+    need(validPathLoss(a), 'Radio calibration needs -150 <= A < 0 dBm and 0 < n <= 10.');
+    need(typeof a.src === 'string', 'Node location source must be text.');
+    need(a.acc == null || (Number.isFinite(a.acc) && a.acc >= 0), 'Node accuracy must be a nonnegative number.');
+  }
+  for (const d of c.drones) {
+    need(validMovingId(d.id) && !ids.has(d.id), `Moving-node radio IDs must be distinct; 1 through ${MAX_ANCHORS} are reserved for anchor aliases.`); ids.add(d.id);
+    need(typeof d.name === 'string' && typeof d.noseRef === 'string', 'Moving-node names and heading references must be text.');
+    need(Number.isFinite(d.alt) && Number.isFinite(d.noseDeg), 'Moving-node height and heading must be finite numbers.');
+    need(['fixed','msg'].includes(d.altMode), 'Unknown moving-node height mode.');
+  }
+  for (const k of ['imuSigma','sigmaDb','winN','winSec','accelSigma','surveySecs','speed'])
+    need(Number.isFinite(c[k]) && c[k] > 0, `${k} must be a positive number.`);
+  need(Number.isInteger(c.winN), 'The RSSI window sample count must be an integer.');
+  need(Number.isFinite(c.simNoise) && c.simNoise >= 0 && Number.isFinite(c.trail) && c.trail >= 0, 'Noise and trail length must be nonnegative numbers.');
+  for (const k of ['planar','fuse','stopCorrection','kalman','circles','zones']) need(typeof c[k] === 'boolean', `${k} must be true or false.`);
+  need(['m','ft'].includes(c.units) && ['sat','street'].includes(c.layer), 'Unknown display units or map layer.');
+  for (const k of Object.keys(DEFAULT_CFG.tracks)) need(typeof c.tracks[k] === 'boolean', 'Track switches must be true or false.');
+  for (const k of Object.keys(DEFAULT_CFG.imuFeed)) need(validRadioId(c.imuFeed[k]), 'IMU source assignments must be radio IDs.');
+  for (const [key,m] of Object.entries(c.peerModels)) {
+    need(key.split('>').length === 2 && key.split('>').every(validRadioId) && isRecord(m) && validPathLoss(m), 'Invalid direct-peer radio calibration.');
+    need(m.calibrated == null || typeof m.calibrated === 'boolean', 'Peer calibration state must be true or false.');
+  }
+  return c;
+}
 function mergeCfg(o) {
   const c = clone(DEFAULT_CFG);
-  if (o && typeof o === 'object') Object.assign(c, o);
+  if (!isRecord(o)) throw new Error('A setup must contain a configuration object.');
+  // Copy only supported keys; validate before any imported values reach the map or filter.
+  for (const k of Object.keys(DEFAULT_CFG)) if (o[k] !== undefined) c[k] = o[k];
+  if (o.anchors !== undefined && (!Array.isArray(o.anchors) || o.anchors.length < 2 || o.anchors.length > MAX_ANCHORS || !o.anchors.every(isRecord))) throw new Error('A setup needs two to four node objects.');
+  if (o.drones !== undefined && (!Array.isArray(o.drones) || o.drones.length !== 2 || !o.drones.every(isRecord))) throw new Error('A setup needs two moving-node objects.');
+  for (const k of ['peerModels','tracks','imuFeed']) if (o[k] !== undefined && !isRecord(o[k])) throw new Error(`${k} must be an object.`);
   if (!Array.isArray(c.anchors) || c.anchors.length < 2) c.anchors = clone(DEFAULT_CFG.anchors);
   c.anchors = c.anchors.slice(0, MAX_ANCHORS).map((a, i) => ({ ...clone(DEFAULT_CFG.anchors[Math.min(i, 1)]), id: String.fromCharCode(65 + i), ...a }));
   for (const a of c.anchors) if (!a.src) a.src = Number.isFinite(a.lat) ? 'typed' : 'none';
   if (!Array.isArray(c.drones) || c.drones.length !== 2) c.drones = clone(DEFAULT_CFG.drones);
   c.drones = c.drones.map((d, i) => ({ ...clone(DEFAULT_CFG.drones[i]), ...d }));
+  // GPS is reference data only, including when importing older setups.
+  c.drones.forEach((d) => { if (d.altMode === 'gps') d.altMode = 'fixed'; });
+  c.planar = c.planar !== false;
+  c.drones.forEach((d) => { d.side = d.side === '-' || d.side === 'auto-' ? '-' : '+'; });
+  c.peerModels = c.peerModels && typeof c.peerModels === 'object' ? c.peerModels : {};
   c.tracks = { ...DEFAULT_CFG.tracks, ...(c.tracks || {}) }; c.imuFeed = { ...DEFAULT_CFG.imuFeed, ...(c.imuFeed || {}) };
-  return c;
+  return validateCfg(c);
 }
 function loadCfg() {
   try {
@@ -1203,10 +1271,10 @@ const compass = (b) => ['north', 'northeast', 'east', 'southeast', 'south', 'sou
 function rebuildGeometry() {
   const valid = cfg.anchors.map((a, i) => ({ ...a, idx: i })).filter(isSet);
   if (!valid.length) { REF = null; GA = []; BASE = null; refKey = ''; return; }
-  const a0 = valid[0], key = [a0.lat, a0.lon, a0.elev].join(',');
-  REF = makeRef(a0.lat, a0.lon, a0.elev || 0);
+  const a0 = valid[0], key = [a0.lat, a0.lon, cfg.planar, cfg.planar ? 0 : a0.elev].join(',');
+  REF = makeRef(a0.lat, a0.lon, cfg.planar ? 0 : a0.elev || 0);
   if (key !== refKey) { if (refKey) resetTracks(); refKey = key; }
-  GA = valid.map((a) => ({ ...a, p: toENU(a.lat, a.lon, (a.elev || 0) + (a.antH || 0)) }));
+  GA = valid.map((a) => { const p = toENU(a.lat, a.lon, cfg.planar ? 0 : (a.elev || 0) + (a.antH || 0)); if (cfg.planar) p[2] = 0; return { ...a, p }; });
   BASE = null;
   if (GA.length >= 2) {
     const a = GA[0].p, b = GA[1].p, dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
@@ -1227,18 +1295,15 @@ const DS = {};
 function dstate(id) {
   if (!DS[id]) DS[id] = { rssi: {}, kf: null, est: null, fix: null, meas: [], track: [], gps: null, gpsTrack: [],
                           altMsg: null, errs: [], flags: [], lastPkt: 0, imuCount: 0, pending: false,
-                          nav: null, imuT: 0, imuPos: null, imuStart: null, fk: null, fusedEst: null, fusedTrack: [] };
+                          nav: null, imuT: 0, imuPos: null, imuStart: null, imuHistory: [], imuClock: null, fk: null, fusedEst: null, fusedTrack: [] };
   return DS[id];
 }
 const droneIdx = (id) => cfg.drones.findIndex((d) => d.id === id);
 function resetTracks() { for (const d of Object.values(DS)) { d.kf = null; d.est = null; d.fix = null; d.track = []; d.gpsTrack = []; d.errs = []; d.gps = null;
-  d.nav = null; d.imuPos = null; d.imuStart = null; d.fk = null; d.fusedEst = null; d.fusedTrack = []; } }
+  d.nav = null; d.imuPos = null; d.imuStart = null; d.imuHistory = []; d.imuClock = null; d.fk = null; d.fusedEst = null; d.fusedTrack = []; } }
 function droneU(dc, d) {
+  if (cfg.planar) return { u: 0, src: 'equal-height 2D' };
   const now = NOW();
-  if (dc.altMode === 'gps') {
-    if (d.gps && d.gps.p && d.gps.alt != null && now - d.gps.t < 5000) return { u: d.gps.p[2], src: 'GPS altitude' };
-    return { u: dc.alt, src: 'set height', fallback: true };
-  }
   if (dc.altMode === 'msg') {
     if (d.altMsg && now - d.altMsg.t < 5000) return { u: d.altMsg.v, src: 'ALT messages' };
     return { u: dc.alt, src: 'set height', fallback: true };
@@ -1255,8 +1320,19 @@ function solve2(ms, side, pred, flags, lastSide) {
   const dx = pb[0] - pa[0], dy = pb[1] - pa[1], L = Math.hypot(dx, dy);
   if (L < 0.5) { flags.push('The two nodes are less than 0.5 m apart'); return null; }
   const ux = [dx / L, dy / L], uy = [-ux[1], ux[0]], rA = A.rh, rB = B.rh;
-  const x = (rA * rA - rB * rB + L * L) / (2 * L), h2 = rA * rA - x * x, ok = h2 >= 0, h = ok ? Math.sqrt(h2) : 0;
-  if (!ok) flags.push("Distance circles don't cross, using the closest point on the node line");
+  let x = (rA * rA - rB * rB + L * L) / (2 * L);
+  const h2 = rA * rA - x * x, ok = h2 >= 0, h = ok ? Math.sqrt(h2) : 0;
+  if (!ok) {
+    // The radical-axis x above is not a least-squares point when noisy circles
+    // do not intersect (it can be hundreds of meters beyond both ranges).
+    const wa = 1 / Math.max((A.sh || 1) ** 2, 1e-6), wb = 1 / Math.max((B.sh || 1) ** 2, 1e-6), w = wa + wb;
+    const candidates = [Math.min(0, (-wa * rA + wb * (L - rB)) / w),
+      Math.max(0, Math.min(L, (wa * rA + wb * (L - rB)) / w)),
+      Math.max(L, (wa * rA + wb * (L + rB)) / w)];
+    const cost = (v) => wa * (Math.abs(v) - rA) ** 2 + wb * (Math.abs(v - L) - rB) ** 2;
+    x = candidates.reduce((best, v) => cost(v) < cost(best) ? v : best);
+    flags.push("Distance circles don't cross; showing a weighted compromise on the node line");
+  }
   const bx = pa[0] + x * ux[0], by = pa[1] + x * ux[1];
   const c1 = [bx + h * uy[0], by + h * uy[1]], c2 = [bx - h * uy[0], by - h * uy[1]];
   const nrm = BASE ? BASE.uy : uy, s = (c) => (c[0] - pa[0]) * nrm[0] + (c[1] - pa[1]) * nrm[1];
@@ -1267,7 +1343,7 @@ function solve2(ms, side, pred, flags, lastSide) {
   else if (lastSide && ok && h > 3) pick = lastSide === '+' ? plus : minus;   // only switch sides when the two spots nearly meet (crossing the line)
   else if (pred) pick = dist2(plus, pred) <= dist2(minus, pred) ? plus : minus;
   else { pick = side === 'auto-' ? minus : plus; flags.push(`No track yet, assuming the ${BASE ? (side === 'auto-' ? BASE.minusName : BASE.plusName) : ''} side of the node line`); }
-  if (ok && h < 2) flags.push('Close to the line between the nodes, the side could flip');
+  if (ok && h < 2) flags.push('Close to the anchor line: poor cross-track geometry; keeping the selected side');
   return { x: pick[0], y: pick[1], alt: pick === plus ? minus : plus, ok, side: pick === plus ? '+' : '-' };
 }
 function solveN(ms, pred, flags) {
@@ -1322,7 +1398,7 @@ function kfPredictPos(d, now) {
 }
 function kfUpdate(d, now, z, R) {
   if (!d.kf || now - d.kf.t > 10000) { d.kf = { t: now, x: [z[0], z[1], 0, 0], P: [[R[0][0], R[0][1], 0, 0], [R[1][0], R[1][1], 0, 0], [0, 0, 25, 0], [0, 0, 0, 25]] }; return; }
-  const dt = Math.max(0.01, (now - d.kf.t) / 1000), F = Fm(dt);
+  const dt = Math.max(0, (now - d.kf.t) / 1000), F = Fm(dt);
   let x = mm(F, d.kf.x.map((v) => [v])).map((r) => r[0]);
   let P = madd(mm(mm(F, d.kf.P), tr(F)), Qm(dt));
   const S = [[P[0][0] + R[0][0], P[0][1] + R[0][1]], [P[1][0] + R[1][0], P[1][1] + R[1][1]]], det = S[0][0] * S[1][1] - S[0][1] * S[1][0];
@@ -1341,6 +1417,23 @@ function kfPredictAccel(kf, dt, aE, aN) {
   kf.x = [x[0] + x[2] * dt + 0.5 * aE * dt * dt, x[1] + x[3] * dt + 0.5 * aN * dt * dt, x[2] + aE * dt, x[3] + aN * dt];
   kf.P = madd(mm(mm(F, kf.P), tr(F)), Qm(dt, cfg.imuSigma));
 }
+// Hold the last measured acceleration between sensor samples, including when
+// a radio correction falls between them. Advancing those intervals with zero
+// discarded real acceleration and made fusion depend on radio packet phase.
+function advanceFused(kf, now) {
+  if (!(now > kf.wall)) return;
+  const end = Math.min(now, kf.accelUntil ?? kf.wall);
+  if (end > kf.wall) kfPredictAccel(kf, (end - kf.wall) / 1000, kf.aE || 0, kf.aN || 0);
+  const coastStart = Math.max(kf.wall, end);
+  if (now > coastStart) kfPredictAccel(kf, (now - coastStart) / 1000, 0, 0);
+  kf.wall = now;
+}
+function recordFused(d, dc, now) {
+  const fk = d.fk, last = d.fusedTrack[d.fusedTrack.length - 1];
+  if (!fk || last && now - last.t < 100) return;
+  const ll = fromENU(fk.x[0], fk.x[1], droneU(dc, d).u);
+  d.fusedTrack.push({ t: now, x: fk.x[0], y: fk.x[1], lat: ll[0], lon: ll[1], sig: sigOf(fk.P), radioAge: Math.max(0, now - fk.lastRadio) / 1000 });
+}
 function kfMeasure(kf, H, z, R) {
   const PHt = mm(kf.P, tr(H)), S = madd(mm(H, PHt), R), det = S[0][0] * S[1][1] - S[0][1] * S[1][0];
   if (!(Math.abs(det) > 1e-15)) return;
@@ -1351,14 +1444,28 @@ function kfMeasure(kf, H, z, R) {
   for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) { const m = (kf.P[i][j] + kf.P[j][i]) / 2; kf.P[i][j] = kf.P[j][i] = m; }
 }
 const sigOf = (P) => { const t = P[0][0] + P[1][1], d = P[0][0] * P[1][1] - P[0][1] * P[1][0]; return Math.sqrt(Math.max(0, t / 2 + Math.sqrt(Math.max(0, t * t / 4 - d)))); };
+function constrainSide(kf, dc) {
+  if (!BASE || GA.length !== 2 || !kf || !['+', '-'].includes(dc.side)) return false;
+  const sign = dc.side === '-' ? -1 : 1, n = BASE.uy.map((v) => sign * v), a = GA[0].p;
+  const cross = (kf.x[0] - a[0]) * n[0] + (kf.x[1] - a[1]) * n[1];
+  if (cross >= 0) return false;
+  kf.x[0] -= cross * n[0]; kf.x[1] -= cross * n[1];
+  const v = kf.x[2] * n[0] + kf.x[3] * n[1];
+  if (v < 0) { kf.x[2] -= v * n[0]; kf.x[3] -= v * n[1]; }
+  // Preserve the uncertainty: this is a known half-plane constraint, not a
+  // high-precision measurement at the boundary.
+  return true;
+}
 
 // =====================================================================
 // IMU dead reckoning, ported from ME74_dashboard_2D.html (same thresholds and drift fix)
 // =====================================================================
 // Integrates horizontal acceleration (gravity removed, in world axes) twice.
-//  * "Still" = over the last 0.2 s the total acceleration varies by < 0.4 m/s^2, the
-//    gravity-removed acceleration stays < 0.5 m/s^2 and the gyro stays < 0.15 rad/s. While still, velocity is exactly zero.
-//  * When a move ends, whatever velocity is left is integration error. It is assumed to have
+//  * "Quiet" = over the last 0.2 s the total acceleration varies by < 0.4 m/s^2, the
+//    gravity-removed acceleration stays < 0.5 m/s^2 and the gyro stays < 0.15 rad/s.
+//    This cannot distinguish cruising from rest, so velocity resets are OFF by default.
+//  * Only in optional stop-test mode, leftover velocity is assumed integration error,
+//    assumed to have
 //    built up linearly during the move, so the move's position (and its track) is corrected by v_end*T/2.
 //  * Zero waits until the IMU is still, so the start point is never taken mid-motion.
 // Zero frame: +X = where the sensor's X axis (the drone's nose) pointed at zero, +Y = 90 degrees to its left.
@@ -1393,7 +1500,7 @@ function navUpdate(nav, wx, wy, total, lin, gyroMag, heading, tilt, tSec) {
   nav.stillFor = still ? nav.stillFor + dt : 0;
   if (nav.armed) { if (nav.stillFor >= ZUPT.ARM_STILL_S) navStart(nav, heading, tSec); return; }
   if (!nav.active) return;
-  if (still) {
+  if (still && cfg.stopCorrection) {
     if (nav.seg) {                       // a move just ended: remove the velocity drift from it
       const T = tSec - nav.seg.t0, ex = nav.vx, ey = nav.vy;
       if (T > 0) {
@@ -1420,12 +1527,12 @@ function navUpdate(nav, wx, wy, total, lin, gyroMag, heading, tilt, tSec) {
   nav.seg.tilt = Math.max(nav.seg.tilt, tilt);
   let ax = wx, ay = wy;
   if (Math.hypot(ax, ay) < ZUPT.DEADBAND) { ax = 0; ay = 0; }
+  nav.px += nav.vx * dt + 0.5 * ax * dt * dt; nav.py += nav.vy * dt + 0.5 * ay * dt * dt;
   nav.vx += ax * dt; nav.vy += ay * dt;
-  nav.px += nav.vx * dt; nav.py += nav.vy * dt;
   nav.speed = Math.hypot(nav.vx, nav.vy);
   if (tSec - nav.lastPathT >= 0.1) { nav.lastPathT = tSec; pathPoint(nav, tSec); }
 }
-function navZero(nav) { Object.assign(nav, { armed: true, active: false, seg: null, path: [], traveled: 0, px: 0, py: 0, vx: 0, vy: 0, speed: 0 }); }
+function navZero(nav) { Object.assign(nav, makeNav(), { armed: true }); }
 function navHint(nav) {
   if (nav.armed) return 'Zeroing: waiting for the drone to sit still';
   if (!nav.active) return '';
@@ -1455,17 +1562,31 @@ function noseBearing(dc, start) {
   }
   return (Number(dc.noseDeg) || 0) * D2R;
 }
-function armImu(id) { const d = dstate(id); d.nav = d.nav || makeNav(); navZero(d.nav); d.imuStart = null; d.imuPos = null; d.fk = null; d.fusedEst = null; d.fusedTrack = []; }
+function currentImuPath(d, dc) {
+  if (!d.nav?.active || !d.imuStart || !REF) return [];
+  return d.nav.path.map((q) => {
+    const [zx, zy] = toZero(d.nav, q[0], q[1]), [de, dn] = zeroToENU(d.imuStart.B, zx, zy);
+    const x = d.imuStart.e + de, y = d.imuStart.n + dn, g = fromENU(x, y, cfg.planar ? 0 : dc.alt);
+    return { t: q[3], x, y, lat: g[0], lon: g[1], net: Math.hypot(de, dn), zeroTime: d.imuStart.t, zeroFrom: d.imuStart.from };
+  });
+}
+function armImu(id) {
+  const d = dstate(id), dc = cfg.drones[droneIdx(id)];
+  const previous = currentImuPath(d, dc);
+  if (previous.length) { previous[previous.length - 1].validUntil = NOW(); d.imuHistory.push(...previous); }
+  const last = d.fusedTrack[d.fusedTrack.length - 1]; if (last) last.validUntil = NOW();
+  d.nav = d.nav || makeNav(); navZero(d.nav); d.imuStart = null; d.imuPos = null; d.fk = null; d.fusedEst = null;
+}
 function onImuStart(id, d) {
   const dc = cfg.drones[droneIdx(id)], now = NOW();
-  let start = null, v0 = 400, from = 'unknown';
-  if (d.gps && d.gps.p && now - d.gps.t < 2500) { start = [d.gps.p[0], d.gps.p[1]]; v0 = 4; from = 'GPS'; }
-  else if (d.est && now - d.est.t < 3000) { start = [d.est.x, d.est.y]; v0 = Math.max(4, d.est.sig ** 2); from = 'radio'; }
-  if (!start) start = [0, 0];
+  // A GPS seed would contaminate the blackout result. Hold still until radio
+  // supplies an initial position; no global IMU result is fabricated without it.
+  if (!REF || !d.est || now - d.est.t >= 3000 || !d.nav.isStill) return;
+  const start = [d.est.x, d.est.y], v0 = Math.max(4, d.est.sig ** 2), from = 'radio';
+  navStart(d.nav, d.nav.h0, d.nav.lastT);
   const B = noseBearing(dc, start);
   d.imuStart = { e: start[0], n: start[1], B, from, t: now };
-  d.fk = { x: [start[0], start[1], 0, 0], P: [[v0, 0, 0, 0], [0, v0, 0, 0], [0, 0, 0.01, 0], [0, 0, 0, 0.01]], wall: now, imuT: null };
-  d.fusedTrack = [];
+  d.fk = { x: [start[0], start[1], 0, 0], P: [[v0, 0, 0, 0], [0, v0, 0, 0], [0, 0, 0.01, 0], [0, 0, 0, 0.01]], wall: now, imuT: null, lastRadio: now };
   if (curFlight) curFlight.notes.push(`${droneName(dc)} IMU zeroed at its ${from === 'unknown' ? 'node ' + (GA[0] ? GA[0].id : '') + ' (no GPS or radio position yet)' : from} position, nose ${Math.round((B * R2D + 360) % 360)}\u00B0 from north, ${fmtT(now - curFlight.t0)} into the flight`);
 }
 let imuRows = [];
@@ -1475,9 +1596,14 @@ function onImuLine(id, body) {
   let ax, ay, az, roll, pitch, heading, raw, gyroMag = null, tSec = now / 1000;
   if (body.startsWith('LOG,')) {          // LOG,t_us,ax,ay,az,gx,gy,gz,mx,my,mz,roll,pitch,heading,dt_ms,overruns
     const p = body.split(','); if (p.length !== 16) return;
-    const n = p.slice(1).map(Number); if (n.some(Number.isNaN)) return;
+    if (p.slice(1).some((v) => !v.trim())) return;
+    const n = p.slice(1).map(Number); if (n.some((v) => !Number.isFinite(v))) return;
     [ax, ay, az] = [n[1], n[2], n[3]]; [roll, pitch, heading] = [n[10], n[11], n[12]];
-    gyroMag = Math.hypot(n[4], n[5], n[6]); tSec = n[0] / 1e6; raw = n;
+    gyroMag = Math.hypot(n[4], n[5], n[6]);
+    // ESP32 micros() wraps every ~71.6 minutes even if this log began recently.
+    const clock = d.imuClock || (d.imuClock = { last: null, epoch: 0 });
+    if (clock.last != null && clock.last < 0x100000000 && clock.last - n[0] > 0x80000000 && n[0] >= 0 && n[0] < 0x100000000) clock.epoch += 0x100000000;
+    clock.last = n[0]; tSec = (n[0] + clock.epoch) / 1e6; raw = n;
   } else {                                 // Ax:..,Ay:..,Az:..,Roll:..,Pitch:..,Heading:..,dt_ms:..,Overruns:..
     const kv = Object.fromEntries(body.split(',').map((x) => x.split(':')));
     [ax, ay, az, roll, pitch, heading] = ['Ax', 'Ay', 'Az', 'Roll', 'Pitch', 'Heading'].map((k) => Number(kv[k]));
@@ -1485,10 +1611,12 @@ function onImuLine(id, body) {
     raw = ['', ax, ay, az, '', '', '', '', '', '', roll, pitch, heading, Number(kv.dt_ms), Number(kv.Overruns)];
   }
   d.imuT = now; d.imuCount++;
-  const nav = d.nav || (d.nav = makeNav()), wasActive = nav.active;
+  const nav = d.nav || (d.nav = makeNav());
+  if (nav.lastT != null && (tSec - nav.lastT > 0.25 || tSec < nav.lastT) && curFlight)
+    curFlight.warn.add(`${id}: missing or reset IMU timestamps; IMU-only skips missing motion and fusion coasts with growing uncertainty until new samples/radio corrections.`);
   const a = motionAccel(ax, ay, az, roll, pitch, heading);
   navUpdate(nav, a.wx, a.wy, a.total, a.lin, gyroMag, heading, Math.max(Math.abs(roll), Math.abs(pitch)), tSec);
-  if (!wasActive && nav.active) onImuStart(id, d);
+  if (nav.active && !d.imuStart) onImuStart(id, d);
   let ie = '', inn = '', fe = '', fn = '', q = null;
   if (nav.active && d.imuStart) {
     q = navXY(nav);
@@ -1499,11 +1627,13 @@ function onImuLine(id, body) {
       const [zX, zY] = toZero(nav, a.wx, a.wy);
       let [aE, aN] = zeroToENU(d.imuStart.B, zX, zY);
       if (Math.hypot(aE, aN) < ZUPT.DEADBAND) { aE = 0; aN = 0; }
-      const fk = d.fk, dt = fk.imuT == null ? 0 : tSec - fk.imuT; fk.imuT = tSec;
-      if (dt > 0 && dt < 0.25) { kfPredictAccel(fk, dt, aE, aN); fk.wall = now; }
+      const fk = d.fk; advanceFused(fk, now); fk.imuT = tSec;
+      fk.aE = aE; fk.aN = aN; fk.accelUntil = now + 250;
       // An accelerometer can't tell steady cruising from stopped, so only trust "still" when the filter already says it's slow
-      if (nav.isStill && Math.hypot(fk.x[2], fk.x[3]) < 0.7) kfMeasure(fk, [[0, 0, 1, 0], [0, 0, 0, 1]], [0, 0], [[0.0025, 0], [0, 0.0025]]);
+      if (cfg.stopCorrection && nav.isStill && Math.hypot(fk.x[2], fk.x[3]) < 0.7) kfMeasure(fk, [[0, 0, 1, 0], [0, 0, 0, 1]], [0, 0], [[0.0025, 0], [0, 0.0025]]);
+      constrainSide(fk, dc);
       fe = fk.x[0]; fn = fk.x[1];
+      recordFused(d, dc, now);
     }
   }
   imuRows.push([((now - (curFlight ? curFlight.t0 : 0)) / 1000).toFixed(3), curFlight ? curFlight.name : '', droneName(dc), id, ...raw, a.total, a.lin, a.hor, a.ver, nav.isStill ? 1 : 0,
@@ -1529,11 +1659,11 @@ function computeFix(id) {
   const di = droneIdx(id); if (di < 0 || !REF || GA.length < 2) return;
   const dc = cfg.drones[di], d = dstate(id), now = NOW(), flags = [];
   const alt = droneU(dc, d);
-  if (alt.fallback) flags.push(`No ${dc.altMode === 'gps' ? 'GPS altitude' : 'ALT data'}, used the set flight height`);
+  if (alt.fallback) flags.push('No ALT data, used the set flight height');
   const ms = [];
   for (const a of GA) {
     const s = d.rssi[a.id]; if (!s) continue;
-    const rec = s.filter((x) => now - x.t <= cfg.winSec * 1000).slice(-cfg.winN); if (!rec.length) continue;
+    const rec = s.filter((x) => now >= x.t && now - x.t <= cfg.winSec * 1000).slice(-cfg.winN); if (!rec.length) continue;
     const r = median(rec.map((x) => x.v)), dist = rangeFromRssi(r, a), dz = alt.u - a.p[2];
     let rh;
     if (dist <= Math.abs(dz)) { rh = 0; flags.push(`Distance to ${a.id} (${fL(dist)}) less than the height difference (${fL(Math.abs(dz))})`); }
@@ -1549,36 +1679,78 @@ function computeFix(id) {
   // consecutive fixes share most of their readings (sliding median), so each one carries less new information
   const kCorr = Math.max(1, Math.min(cfg.winN, mean(ms.map((m) => m.n))));
   let ex = sol.x, ey = sol.y, cov = sol.cov;
-  if (cfg.kalman) { kfUpdate(d, now, [sol.x, sol.y], sol.cov.map((r) => r.map((v) => v * kCorr))); ex = d.kf.x[0]; ey = d.kf.x[1]; cov = [[d.kf.P[0][0], d.kf.P[0][1]], [d.kf.P[1][0], d.kf.P[1][1]]]; }
+  if (cfg.kalman) { kfUpdate(d, now, [sol.x, sol.y], sol.cov.map((r) => r.map((v) => v * kCorr))); if (constrainSide(d.kf, dc)) flags.push('Smoothing constrained to the selected experiment side'); ex = d.kf.x[0]; ey = d.kf.x[1]; cov = [[d.kf.P[0][0], d.kf.P[0][1]], [d.kf.P[1][0], d.kf.P[1][1]]]; }
   else d.kf = null;
   const g = fromENU(ex, ey, alt.u);
   d.est = { t: now, x: ex, y: ey, u: alt.u, lat: g[0], lon: g[1], sig: sigOf(cov) };
   let altLL = null; if (sol.alt) { const q2 = fromENU(sol.alt[0], sol.alt[1], alt.u); altLL = [q2[0], q2[1]]; }
   let fu = null;
-  if (cfg.fuse && d.fk && imuFresh(d)) {
-    if (now - d.fk.wall > 300) { kfPredictAccel(d.fk, Math.min((now - d.fk.wall) / 1000, 5), 0, 0); d.fk.wall = now; }
+  if (cfg.fuse && d.fk) {
+    advanceFused(d.fk, now);
     kfMeasure(d.fk, [[1, 0, 0, 0], [0, 1, 0, 0]], [sol.x, sol.y], sol.cov.map((r) => r.map((v) => v * kCorr)));
+    d.fk.lastRadio = now;
+    constrainSide(d.fk, dc);
+    if (!imuFresh(d)) { flags.push('IMU samples unavailable; fusion is coasting with radio corrections'); recordFused(d, dc, now); }
     const g2 = fromENU(d.fk.x[0], d.fk.x[1], alt.u);
     fu = { x: d.fk.x[0], y: d.fk.x[1], lat: g2[0], lon: g2[1], sig: sigOf(d.fk.P), err: null };
   }
-  const gpsOk = d.gps && d.gps.p && now - d.gps.t < 2000;
-  let err = null;
-  if (gpsOk) { err = Math.hypot(ex - d.gps.p[0], ey - d.gps.p[1]); if (fu) fu.err = Math.hypot(fu.x - d.gps.p[0], fu.y - d.gps.p[1]); }
+  // Reference errors are time-matched offline after both tracks are parsed.
   fixRows.push({
     t: now, flight: curFlight.name, drone: id, name: droneName(dc), nA: ms.length,
     per: Object.fromEntries(ms.map((m) => [m.a.id, { rssi: m.rssi, d: m.d, rh: m.rh }])),
     rx: sol.x, ry: sol.y, ex, ey, u: alt.u, lat: g[0], lon: g[1], sig: d.est.sig, sx: Math.sqrt(cov[0][0]), sy: Math.sqrt(cov[1][1]),
     side: sol.side, ok: sol.ok, altLL,
-    gps: gpsOk ? { lat: d.gps.lat, lon: d.gps.lon, x: d.gps.p[0], y: d.gps.p[1], alt: d.gps.alt, sats: d.gps.sats } : null,
-    err, imu: null, fu, flags: flags.join('; '),
+    gps: null, err: null, imu: null, fu, flags: flags.join('; '),
   });
 }
 
 // =====================================================================
 // Reading one log record
 // =====================================================================
-function onRssi(rx, tx, v) {
-  if (!Number.isFinite(v)) return null;
+const peerKey = (sender, receiver) => sender + '>' + receiver;
+function peerModel(sender, receiver) {
+  const m = cfg.peerModels[peerKey(sender, receiver)];
+  return m && Number.isFinite(m.A) && Number.isFinite(m.n) && m.n > 0 ? m : { A: -45, n: 2, calibrated: false };
+}
+function renderPeerNow(f) {
+  const rows = f ? f.peerRows : [];
+  $('peerNow').innerHTML = cfg.drones.map((receiver) => {
+    const sender = cfg.drones.find((d) => d.id !== receiver.id), dir = rows.filter((p) => p.sender === sender.id && p.receiver === receiver.id);
+    const i = idxAt(dir, PH), r = i >= 0 && PH - dir[i].t <= cfg.winSec * 1000 ? dir[i] : null;
+    return `<p><b>${esc(sender.id)} &rarr; ${esc(receiver.id)}</b>: ${r ? `${fL(r.distance)}${r.calibrated ? '' : ' (uncalibrated)'} &middot; ${fmt(r.filtered)} dBm &middot; age ${fmt((PH-r.t)/1000, 2)} s${r.gpsDistance != null ? ` &middot; GPS ${fL(r.gpsDistance)} (${r.gpsKind})` : ''}` : 'No fresh peer packet'}</p>`;
+  }).join('');
+}
+function renderPeerStats() {
+  const rows = flights.flatMap((f) => cfg.drones.map((rx) => {
+    const tx = cfg.drones.find((d) => d.id !== rx.id), p = f.peerRows.filter((r) => r.sender === tx.id && r.receiver === rx.id && inCrop(f, r.t));
+    if (!p.length) return '';
+    const s = statsOf(p.map((r) => r.error));
+    return `<tr><td>${esc(f.name)}</td><td>${esc(tx.id)} &rarr; ${esc(rx.id)}</td><td>${p.length}</td><td>${s ? s.n : 0}</td><td>${s ? fL(s.med) : '--'}</td><td>${s ? fL(s.rmse) : '--'}</td><td>${p.every((r) => r.calibrated) ? 'Yes' : 'No'}</td></tr>`;
+  })).filter(Boolean);
+  $('peerStats').innerHTML = rows.length ? `<table><thead><tr><th>Flight</th><th>Direction</th><th>Packets</th><th>With ${cfg.planar ? '2D' : '3D'} GPS</th><th>Median error</th><th>RMSE</th><th>Calibrated</th></tr></thead><tbody>${rows.join('')}</tbody></table>` : '<p class="hint">No direct peer packets loaded yet.</p>';
+}
+function renderPeerCalibration() {
+  $('peerCalibration').innerHTML = cfg.drones.map((receiver) => {
+    const sender = cfg.drones.find((d) => d.id !== receiver.id), k = peerKey(sender.id, receiver.id), m = peerModel(sender.id, receiver.id);
+    return `<p><b>${esc(sender.id)} &rarr; ${esc(receiver.id)}</b></p><div class="g2"><label>RSSI at 1 m (dBm)<input data-peer="${esc(k)}" data-f="A" type="number" min="-150" max="-1" step="0.1" value="${m.A}"></label><label>Path-loss exponent n<input data-peer="${esc(k)}" data-f="n" type="number" min="0.1" max="10" step="0.01" value="${m.n}"></label></div><label class="row"><input data-peer="${esc(k)}" data-f="calibrated" type="checkbox" ${m.calibrated ? 'checked' : ''}> Calibrated with measured distances</label>`;
+  }).join('');
+}
+function onPeerRssi(sender, receiver, rssi, snr, seq) {
+  if (sender === receiver) return;
+  const now = NOW(), k = peerKey(sender, receiver), samples = curFlight.peerSamples[k] || (curFlight.peerSamples[k] = []);
+  // Sequence is unique per sending boot. Keep a bounded recent duplicate check.
+  if (seq != null && samples.some((p) => p.seq === seq && now - p.t < 10000)) return;
+  samples.push({ t: now, rssi, seq });
+  while (samples.length && now - samples[0].t > cfg.winSec * 1000) samples.shift();
+  const recent = samples.slice(-cfg.winN), filtered = median(recent.map((p) => p.rssi)), model = peerModel(sender, receiver);
+  dstate(receiver).lastPkt = now;
+  curFlight.peerRows.push({ t: now, sender, receiver, rssi, filtered, snr, seq, samples: recent.length,
+    distance: rangeFromRssi(filtered, model), calibrated: !!model.calibrated, gpsDistance: null, gpsKind: '', error: null });
+}
+function onRssi(rx, tx, v, snr = NaN, seq = null) {
+  if (!Number.isFinite(v) || v >= 0 || v < -160) return null;
+  rx = String(rx).trim(); tx = String(tx).trim();
+  if (droneIdx(rx) >= 0 && droneIdx(tx) >= 0) { onPeerRssi(rx, tx, v, snr, seq); return null; }
   let node = resolveNode(rx), drone = tx == null ? null : String(tx).trim();
   if (!node && droneIdx(String(rx).trim()) >= 0 && resolveNode(tx)) { node = resolveNode(tx); drone = String(rx).trim(); }   // written the other way round
   if (!node) { curFlight.warn.add(`Signal from unknown node "${rx}". Node IDs are ${cfg.anchors.map((a) => a.id).join(', ')} (or 1, 2, ...).`); return null; }
@@ -1587,23 +1759,27 @@ function onRssi(rx, tx, v) {
   if (other) { const k = node + '|' + other; (links[k] = links[k] || []).push(v); return null; }   // node heard node
   if (droneIdx(drone) < 0) { curFlight.warn.add(`Signal for unknown drone "${drone}". Drone radio IDs are ${cfg.drones.map((d) => d.id).join(', ')}.`); return null; }
   const d = dstate(drone); d.lastPkt = now;
-  const arr = (d.rssi[node] = d.rssi[node] || []); arr.push({ t: now, v }); if (arr.length > 200) arr.shift();
-  const ga = GA.find((a) => a.id === node);
-  if (ga && d.gps && d.gps.p && now - d.gps.t < 1500) {
-    const u = d.gps.alt != null ? d.gps.p[2] : droneU(cfg.drones[droneIdx(drone)], d).u;
-    curFlight.pl.push({ t: now, anchor: node, drone, rssi: v, d: Math.hypot(d.gps.p[0] - ga.p[0], d.gps.p[1] - ga.p[1], u - ga.p[2]), flight: curFlight.name });
-  }
+  const arr = (d.rssi[node] = d.rssi[node] || []);
+  if (seq != null && arr.some((p) => p.seq === seq && now - p.t < 10000)) return null;
+  arr.push({ t: now, v, seq }); if (arr.length > 200) arr.shift();
+  curFlight.anchorSamples.push({ t: now, anchor: node, drone, rssi: v, u: droneU(cfg.drones[droneIdx(drone)], d).u });
   return drone;
 }
 function onGps(id, lat, lon, alt, sats, hdop) {
   const di = droneIdx(id);
   if (di < 0) { if (id) curFlight.warn.add(`GPS for unknown drone "${id}".`); return; }
-  if (!Number.isFinite(lat) || !Number.isFinite(lon) || (lat === 0 && lon === 0)) return;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180 || (lat === 0 && lon === 0)) return;
   const d = dstate(id), now = NOW();
   const g = { t: now, lat, lon, alt: Number.isFinite(alt) ? alt : null, sats, hdop };
-  if (REF) g.p = toENU(lat, lon, g.alt != null ? g.alt : REF.h + cfg.drones[di].alt);
+  if (REF) g.p = toENU(lat, lon, cfg.planar ? REF.h : g.alt != null ? g.alt : REF.h + cfg.drones[di].alt);
   d.gps = g;
-  d.gpsTrack.push({ t: now, lat, lon, x: g.p ? g.p[0] : null, y: g.p ? g.p[1] : null });
+  d.gpsTrack.push({ t: now, lat, lon, alt: g.alt, x: g.p ? g.p[0] : null, y: g.p ? g.p[1] : null });
+}
+function invalidateGps(id) {
+  if (droneIdx(id) < 0) return;
+  const d = dstate(id); d.gps = null;
+  const last = d.gpsTrack[d.gpsTrack.length - 1];
+  if (last && last.validUntil == null) last.validUntil = NOW();
 }
 function onAlt(id, v) { if (droneIdx(id) < 0 || !Number.isFinite(v)) return; dstate(id).altMsg = { t: NOW(), v }; }
 // Returns the drone ID when the record was a signal reading (so a position can be worked out)
@@ -1614,7 +1790,10 @@ function processRecord(rec, fd, st) {
   if (s.startsWith('LOG,') || s.startsWith('Ax:')) { onImuLine(fd, s); return null; }
   if (s.startsWith('{')) {
     let m = null; try { m = JSON.parse(s); } catch (e) {}
-    if (m && m.type === 'status' && m.state === 'fix') onGps(fd, Number(m.lat), Number(m.lon), Number.isFinite(m.alt) ? m.alt : NaN, m.sats, m.hdop);
+    if (m && m.type === 'status') {
+      if (m.state === 'fix' && m.lat != null && m.lon != null) onGps(fd, Number(m.lat), Number(m.lon), Number.isFinite(m.alt) ? m.alt : NaN, m.sats, m.hdop);
+      else invalidateGps(fd);
+    }
     return null;
   }
   let m;
@@ -1622,8 +1801,17 @@ function processRecord(rec, fd, st) {
   if (st.pending != null && (m = s.match(/^RSSI:\s*(-?\d+(?:\.\d+)?)/i))) { const node = st.pending; st.pending = null; return onRssi(node, fd, +m[1]); }
   const p = s.split(',').map((x) => x.trim()), type = (p[0] || '').toUpperCase();
   const num = (v) => (v === undefined || v === '' ? NaN : Number(v));
-  if (type === 'RSSI' && p.length >= 4) return onRssi(p[1], p[2], num(p[3]));
+  if (type === 'RSSI' && p.length >= 4) return onRssi(p[1], p[2], num(p[3]), num(p[4]), Number.isFinite(num(p[5])) ? num(p[5]) : null);
   if (type === 'GPS' && p.length >= 4) { onGps(p[1], num(p[2]), num(p[3]), num(p[4]), num(p[5]), num(p[6])); return null; }
+  if (type === 'GPSSTAT' && p.length >= 3) { if (p[2] !== 'fix') invalidateGps(p[1]); return null; }
+  if (type === 'IMUCAL' && droneIdx(p[1]) >= 0) {
+    const d = dstate(p[1]);
+    if (d.imuStart) {
+      armImu(p[1]);
+      curFlight.warn.add(`${p[1]}: IMU calibration reset its heading during this recording. A new stationary radio-initialized segment is required; its nose direction must match the configured initial heading. Earlier track segments are preserved.`);
+    }
+    return null;
+  }
   if (type === 'ALT' && p.length >= 3) { onAlt(p[1], num(p[2])); return null; }
   if (type === 'IMU' && p.length >= 17) { onImuLine(p[1], 'LOG,' + p.slice(2, 17).join(',')); return null; }
   return null;
@@ -1635,7 +1823,7 @@ function processRecord(rec, fd, st) {
 function parseUTC(v) {   // "153012.00", "15:30:12", "15:30:12.5" -> ms since midnight
   if (v == null) return null;
   const m = String(v).trim().match(/^(\d{2}):?(\d{2}):?(\d{2}(?:\.\d+)?)$/);
-  return m ? ((+m[1] * 60 + +m[2]) * 60 + +m[3]) * 1000 : null;
+  return m && +m[1] < 24 && +m[2] < 60 && +m[3] < 60 ? ((+m[1] * 60 + +m[2]) * 60 + +m[3]) * 1000 : null;
 }
 function csvCells(line) {
   const out = []; let cur = '', qt = false;
@@ -1649,31 +1837,59 @@ function csvCells(line) {
 function parseLog(name, text) {
   const raw = text.split(/\r?\n/), lines = [], ids = new Set(), utcPairs = [];
   const dashRaw = /^pc_time,source,line/.test(raw[0] || '');   // raw_log.csv saved by the earlier live dashboard
-  let lastT = null, noTime = 0, timed = 0;
+  let lastT = null, noTime = 0, lastUtc = null, utcDay = 0, utcDated = false;
+  const clocks = { ms: { last: null, epoch: 0 }, us: { last: null, epoch: 0 } }, utcRecords = [];
+  const unwrap = (v, unit) => {
+    const c = clocks[unit];
+    if (c.last != null && c.last < 0x100000000 && c.last - v > 0x80000000 && v >= 0 && v < 0x100000000) c.epoch += 0x100000000;
+    c.last = v; return v + c.epoch;
+  };
+  const recordUTC = (t, u, date) => {
+    if (u == null) return;
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? Date.parse(date + 'T00:00:00Z') : NaN;
+    const dated = Number.isFinite(day) && new Date(day).toISOString().slice(0, 10) === date;
+    if (dated) { utcRecords.push({ t, u: day + u, dated: true }); utcDated = true; return; }
+    if (lastUtc != null && u < lastUtc - 43200000) utcDay += 86400000;
+    lastUtc = u; utcRecords.push({ t, u: u + utcDay, dated: false });
+  };
   for (let k = dashRaw ? 1 : 0; k < raw.length; k++) {
     const line = raw[k].trim(); if (!line || line.startsWith('#')) continue;
     let t = null, rec = line, m;
     if (dashRaw) { const c = csvCells(raw[k]); t = Date.parse(c[0]); rec = (c[2] || '').trim(); if (!Number.isFinite(t)) t = null; if (!rec) continue; }
-    else if ((m = line.match(/^(\d+(?:\.\d+)?)\s*[,;\t ]\s*([\[{A-Za-z].*)$/))) { t = +m[1]; rec = m[2]; }
-    if (t == null && !timed) { const mi = rec.match(/LOG,(\d+),/); if (mi) t = +mi[1] / 1000; }   // no time prefix: use the IMU's own clock
-    if (t == null) { t = lastT ?? 0; noTime++; } else timed++;
+    else if ((m = line.match(/^(\d+(?:\.\d+)?)\s*[,;\t ]\s*([\[{A-Za-z].*)$/))) { t = Number.isFinite(+m[1]) ? unwrap(+m[1], 'ms') : null; rec = m[2]; }
+    // Unprefixed IMU logs have a timestamp in every LOG/IMU record, not only
+    // the first one. Other unprefixed text inherits the most recent timestamp.
+    if (t == null) { const mi = rec.match(/(?:LOG,|IMU,[^,]+,)(\d+),/); if (mi && Number.isFinite(+mi[1])) t = unwrap(+mi[1], 'us') / 1000; }
+    if (t == null) { t = lastT ?? 0; noTime++; }
     lastT = t;
     const body = rec.replace(/^\[[A-Za-z0-9_]+\]\s?/, ''), p = body.split(','), T = (p[0] || '').trim().toUpperCase();
     let kind = '';
-    if (T === 'RSSI') { kind = 'SIG'; ids.add((p[1] || '').trim()); ids.add((p[2] || '').trim()); }
+    if (T === 'RSSI') { kind = 'SIG'; const receiver = (p[2] || '').trim(); if (droneIdx(receiver) >= 0) ids.add(receiver); }
     else if (/^(RSSI:|RX from node|SNR:)/i.test(body)) kind = 'SIG';   // the firmware's LoRa printout spans several lines
-    else if (T === 'GPS') { ids.add((p[1] || '').trim()); const u = parseUTC(p[7]); if (u != null) utcPairs.push([t, u]); }
+    else if (T === 'GPS') { ids.add((p[1] || '').trim()); recordUTC(t, parseUTC(p[7]), (p[8] || '').trim()); }
     else if (T === 'IMU' || T === 'ALT') ids.add((p[1] || '').trim());
-    else if (body.startsWith('{') && body.includes('"utc"')) { try { const j = JSON.parse(body); const u = parseUTC(j.utc); if (u != null && j.state === 'fix') utcPairs.push([t, u]); } catch (e) {} }
+    else if (body.startsWith('{') && body.includes('"utc"')) { try { const j = JSON.parse(body); if (j.state === 'fix') recordUTC(t, parseUTC(j.utc), j.date); } catch (e) {} }
     lines.push({ t, rec, kind });
   }
-  return { name, text, lines, drones: cfg.drones.map((d) => d.id).filter((id) => ids.has(id)), utcPairs, noTime };
+  // A partial/legacy date field must not mix Unix epoch and time-of-day
+  // offsets in one median. Use a real dated sample to assign nearby dates.
+  const datedRef = utcRecords.find((r) => r.dated);
+  for (const r of utcRecords) {
+    const u = !r.dated && datedRef ? r.u + Math.round((datedRef.u + r.t - datedRef.t - r.u) / 86400000) * 86400000 : r.u;
+    utcPairs.push([r.t, u]);
+  }
+  return { name, text, lines, drones: cfg.drones.map((d) => d.id).filter((id) => ids.has(id)), utcPairs, utcDated, noTime };
 }
 const flights = [];
 let selF = -1, PH = 0, playing = false, mapDirty = true, cardsDirty = true, plSamples = [];
 const F = () => flights[selF] || null;
 function alignFlight(f) {
   for (const fl of f.files) fl.utcOffset = fl.utcPairs.length >= 3 ? median(fl.utcPairs.map(([t, u]) => u - t)) : null;
+  const dated = f.files.find((fl) => fl.utcDated && fl.utcOffset != null);
+  const referenceStart = dated ? dated.lines[0].t + dated.utcOffset : (f.files.find((fl) => fl.utcOffset != null)?.utcPairs[0]?.[1] ?? 0);
+  for (const fl of f.files) if (!fl.utcDated && fl.utcOffset != null) {
+    fl.utcOffset += Math.round((referenceStart - (fl.lines[0].t + fl.utcOffset)) / 86400000) * 86400000;
+  }
   const utcStarts = f.files.filter((x) => x.utcOffset != null).map((x) => x.lines[0].t + x.utcOffset);
   const base = utcStarts.length ? Math.min(...utcStarts) : 0;
   for (const fl of f.files) fl.shift = (fl.utcOffset != null ? fl.utcOffset : base - fl.lines[0].t) + (Number(fl.offsetS) || 0) * 1000;
@@ -1683,11 +1899,8 @@ function alignFlight(f) {
 function processFlight(f) {
   for (const k of Object.keys(DS)) delete DS[k];
   for (const k of Object.keys(links)) delete links[k];
-  f.rows = []; f.pl = []; f.imuRows = []; f.warn = new Set(); f.notes = [];
+  f.rows = []; f.pl = []; f.anchorSamples = []; f.imuRows = []; f.peerRows = []; f.peerSamples = {}; f.warn = new Set(); f.notes = [];
   fixRows = f.rows; imuRows = f.imuRows; curFlight = f;
-  // Without nodes, use the first GPS fix as the map origin so the GPS and IMU tracks can still be drawn
-  let tempRef = false;
-  if (!REF) for (const ln of f.lines) { const mm2 = ln.rec.match(/GPS,[^,]*,(-?\d+\.\d+),(-?\d+\.\d+)/) || ln.rec.match(/"lat":(-?\d+\.\d+),"lon":(-?\d+\.\d+)/); if (mm2) { REF = makeRef(+mm2[1], +mm2[2], 0); tempRef = true; break; } }
   cfg.drones.forEach((dc) => armImu(dc.id));   // each IMU zeros the first time its drone sits still
   const zq = Object.entries(f.zeroAt || {}).map(([id, t]) => ({ id, t })).sort((a, b) => a.t - b.t);
   const st = f.files.map(() => ({ pending: null })), pend = new Set(), L = f.lines;
@@ -1697,31 +1910,87 @@ function processFlight(f) {
     const did = processRecord(ln.rec, f.files[ln.file].drone, st[ln.file]);
     if (did) pend.add(did);
     const nx = L[i + 1];
-    if (pend.size && !(nx && nx.kind === 'SIG' && nx.t - ln.t < 60)) { for (const id of pend) computeFix(id); pend.clear(); }   // one fix per burst of readings
+    // Batch only records with the same measured timestamp. An unrelated GPS,
+    // malformed IMU, or health line must never retime a radio measurement.
+    if (pend.size && !(nx && nx.t === ln.t)) { for (const id of pend) computeFix(id); pend.clear(); }
   }
   // Per-drone results for the replay
   f.out = {};
   for (const dc of cfg.drones) {
     const d = DS[dc.id]; if (!d) continue;
-    const imuPath = [];
-    if (d.nav && d.nav.active && d.imuStart && REF) {
-      for (const q of d.nav.path) {
-        const [zx, zy] = toZero(d.nav, q[0], q[1]), [de, dn] = zeroToENU(d.imuStart.B, zx, zy), x = d.imuStart.e + de, y = d.imuStart.n + dn, g = fromENU(x, y, dc.alt);
-        imuPath.push({ t: q[3], x, y, lat: g[0], lon: g[1] });
-      }
-    }
+    const imuPath = [...d.imuHistory, ...currentImuPath(d, dc)];
     const rows = f.rows.filter((r) => r.drone === dc.id);
+    // GPS remains an independent position solution. Match it only for error
+    // reporting, using nearby samples on both sides instead of stale carry-forward.
+    for (const r of rows) {
+      const gp = gpsAt(d.gpsTrack, r.t);
+      if (!gp || !REF) continue;
+      const p = toENU(gp.lat, gp.lon, cfg.planar ? REF.h : Number.isFinite(gp.alt) ? gp.alt : REF.h);
+      r.gps = { ...gp, x: p[0], y: p[1] };
+      r.err = Math.hypot(r.ex - p[0], r.ey - p[1]);
+      if (r.fu) r.fu.err = Math.hypot(r.fu.x - p[0], r.fu.y - p[1]);
+    }
     // IMU-only positions after each move's drift fix (the corrected path), matched to each radio fix
     if (imuPath.length) for (const r of rows) {
-      const k = idxAt(imuPath, r.t); if (k < 0 || r.t > d.imuT + 1500) continue;
-      const pt = imuPath[k];
-      r.imu = { x: pt.x, y: pt.y, lat: pt.lat, lon: pt.lon, net: Math.hypot(pt.x - d.imuStart.e, pt.y - d.imuStart.n), err: r.gps ? Math.hypot(pt.x - r.gps.x, pt.y - r.gps.y) : null };
+      const k = idxAt(imuPath, r.t); if (k < 0 || r.t - imuPath[k].t > 250) continue;
+      const pt = imuPath[k]; if (pt.validUntil != null && r.t >= pt.validUntil) continue;
+      r.imu = { x: pt.x, y: pt.y, lat: pt.lat, lon: pt.lon, net: pt.net, err: r.gps ? Math.hypot(pt.x - r.gps.x, pt.y - r.gps.y) : null };
     }
-    f.out[dc.id] = { rows, gps: d.gpsTrack.slice(), imuPath, imuStart: d.imuStart, imuCount: d.imuCount, imuEnd: d.imuT, sig: d.lastPkt };
+    for (const p of d.fusedTrack) {
+      const gp = gpsAt(d.gpsTrack, p.t);
+      p.err = null;
+      if (gp && REF) { const ref = toENU(gp.lat, gp.lon, cfg.planar ? REF.h : gp.alt ?? REF.h); p.err = Math.hypot(p.x - ref[0], p.y - ref[1]); }
+    }
+    f.out[dc.id] = { rows, gps: d.gpsTrack.slice(), imuPath, fusedPath: d.fusedTrack.slice(), imuStart: d.imuStart, imuCount: d.imuCount, imuEnd: d.imuT, sig: d.lastPkt };
   }
   f.links = clone(links);
-  if (tempRef) { REF = null; f.notes.push('No nodes set, so only the GPS and IMU tracks are shown.'); }
+  for (const row of f.anchorSamples) {
+    const a = GA.find((a) => a.id === row.anchor), gp = gpsAt(f.out[row.drone]?.gps || [], row.t);
+    if (!a || !gp || !REF) continue;
+    const p = toENU(gp.lat, gp.lon, cfg.planar ? REF.h : Number.isFinite(gp.alt) ? gp.alt : REF.h + row.u);
+    f.pl.push({ ...row, d: Math.hypot(p[0] - a.p[0], p[1] - a.p[1], cfg.planar ? 0 : p[2] - a.p[2]), flight: f.name });
+  }
+  for (const row of f.peerRows) {
+    const a = gpsAt(f.out[row.sender]?.gps || [], row.t), b = gpsAt(f.out[row.receiver]?.gps || [], row.t);
+    if (a && b) {
+      const hasAlt = Number.isFinite(a.alt) && Number.isFinite(b.alt);
+      const pa = geo2ecef(a.lat, a.lon, !cfg.planar && hasAlt ? a.alt : 0), pb = geo2ecef(b.lat, b.lon, !cfg.planar && hasAlt ? b.alt : 0);
+      row.gpsDistance = Math.hypot(...pa.map((v, i) => v - pb[i]));
+      row.gpsKind = cfg.planar ? '2D' : hasAlt ? '3D' : 'horizontal'; row.error = cfg.planar || hasAlt ? Math.abs(row.distance - row.gpsDistance) : null;
+    }
+  }
+  if (GA.length === 2) f.notes.push('Both moving nodes stay on their selected experiment side of the anchor line. This resolves the two-circle mirror choice for a same-side test; crossing that line would require a different setup.');
+  if (cfg.planar) f.notes.push('Equal-height 2D mode: radio geometry and GPS separation ignore all altitude/antenna-height fields. GPS is shown as its own independent position track.');
+  if (!cfg.stopCorrection) f.notes.push('Cruise mode: IMU velocity is not reset from quiet accelerometer readings. Keep both nodes stationary at startup until radio initializes the IMU; GPS is reference only.');
+  if (f.peerRows.length && f.files.some((fl) => fl.utcOffset == null)) f.warn.add('Peer GPS comparison needs aligned clocks. At least one file uses start-time/manual alignment; check offsets in Flight.');
+  if (!REF) f.notes.push('No anchor origin set: GPS tracks and direct peer ranges are available; global radio/IMU positions are not.');
   CLOCK = 0; curFlight = null;
+}
+// Offline reference only. Interpolate a close pair; never carry a GPS fix across a dropout.
+function gpsAt(track, t) {
+  const i = idxAt(track, t); if (i < 0) return null;
+  const a = track[i]; if (a.validUntil != null && t >= a.validUntil) return null; if (a.t === t) return a;
+  // Support both 5 Hz and legacy 1 Hz GPS without extrapolation. Longer gaps
+  // or an explicit no-fix status do not provide a reference position.
+  const b = track[i + 1]; if (!b || b.t - a.t > 1500 || t - a.t > 1000 || b.t - t > 1000) return null;
+  if (a.validUntil != null && b.t >= a.validUntil) return null;
+  const w = (t - a.t) / (b.t - a.t);
+  return { lat: a.lat + w * (b.lat - a.lat), lon: a.lon + w * (b.lon - a.lon),
+    alt: Number.isFinite(a.alt) && Number.isFinite(b.alt) ? a.alt + w * (b.alt - a.alt) : null };
+}
+function recentAt(track, t, maxAge = 2000) {
+  const i = idxAt(track, t); if (i < 0) return null;
+  const p = track[i];
+  return t - p.t <= maxAge && !(p.validUntil != null && t >= p.validUntil) ? p : null;
+}
+function trackSegments(track, maxGap) {
+  const parts = []; let part = [], previous = null;
+  for (const p of track) {
+    if (previous && (p.t - previous.t > maxGap || previous.validUntil != null && p.t >= previous.validUntil)) { if (part.length) parts.push(part); part = []; }
+    part.push([p.lat, p.lon]); previous = p;
+  }
+  if (part.length) parts.push(part);
+  return parts;
 }
 let recomputeTimer = null;
 function scheduleRecompute() { clearTimeout(recomputeTimer); recomputeTimer = setTimeout(recomputeAll, 250); }
@@ -1753,7 +2022,7 @@ function addFlight(parsed, name) {
 let nodeJob = null, jobSeq = 0;
 function liveGpsSource() {
   const now = Date.now(), want = $('svSrc').value;
-  const recent = Object.entries(gpsSeen).filter(([, g]) => now - g.t < 5000);
+  const recent = Object.entries(gpsSeen).filter(([, g]) => g.fix && now - g.t < 5000);
   if (want !== 'auto') return recent.find(([k]) => k === want) ? want : null;
   const notDrone = recent.filter(([k]) => droneIdx(k) < 0);
   const pick = notDrone.find(([k]) => k === 'GPS board') || notDrone[0];
@@ -1766,6 +2035,7 @@ function refreshSvSources() {
   sel.value = [...sel.options].some((o) => o.value === v) ? v : 'auto';
 }
 function setAnchorPos(i, lat, lon, src, acc, elev) {
+  if (!validGeo(lat,lon)) { setHint('Node position is outside the valid latitude/longitude range.', 'bad'); return; }
   const a = cfg.anchors[i];
   a.lat = +lat.toFixed(8); a.lon = +lon.toFixed(8); a.src = src; a.acc = acc; a.setAt = Date.now();
   if (elev != null && Number.isFinite(elev)) a.elev = +elev.toFixed(2);
@@ -1806,6 +2076,7 @@ function setNode(i) {
 function cancelJob(text) { if (!nodeJob) return; const i = nodeJob.i; nodeJob = null; refreshNodeCards(); if (text != null) jobMsg(i, text); }
 function finishJob(text, warn) { if (!nodeJob) return; const i = nodeJob.i; nodeJob = null; refreshNodeCards(); jobMsg(i, text, warn); }
 function surveyFeed(src, lat, lon, alt, sats) {
+  if (!validGeo(lat,lon)) return;
   refreshSvSources();
   const j = nodeJob; if (!j || !j.survey || j.survey.src !== src) return;
   j.survey.samples.push({ lat, lon, alt: Number.isFinite(alt) ? alt : null, sats });
@@ -1886,12 +2157,12 @@ function renderNodeCards() {
         <div class="g2">
           <label>Latitude<input data-a="${i}" data-f="lat" value="${a.lat ?? ''}" placeholder="42.4075120"></label>
           <label>Longitude<input data-a="${i}" data-f="lon" value="${a.lon ?? ''}" placeholder="-71.1190400"></label>
-          <label>Antenna height above ground (${us()})<input data-a="${i}" data-f="antH" type="number" step="any" value="${toDisp(a.antH)}"></label>
-          <label>Ground elevation (${us()})<input data-a="${i}" data-f="elev" type="number" step="any" value="${toDisp(a.elev)}"></label>
+          <label>Antenna height above ground (${us()})<input data-a="${i}" data-f="antH" type="number" step="any" value="${toDisp(a.antH)}" ${cfg.planar?'disabled title="Ignored in equal-height 2D mode"':''}></label>
+          <label>Ground elevation (${us()})<input data-a="${i}" data-f="elev" type="number" step="any" value="${toDisp(a.elev)}" ${cfg.planar?'disabled title="Ignored in equal-height 2D mode"':''}></label>
           <label>Signal at 1 m (dBm)<input data-a="${i}" data-f="A" type="number" step="0.5" value="${a.A}"></label>
           <label>Fade rate n<input data-a="${i}" data-f="n" type="number" step="0.05" min="1" max="6" value="${a.n}"></label>
         </div>
-        <p class="hint">Radio ID: <b>${esc(a.id)}</b> (what the firmware must send). Ground elevation only matters if the nodes are at different heights.
+        <p class="hint">Radio ID: <b>${esc(a.id)}</b> (what the firmware must send). ${cfg.planar?'Equal-height 2D mode ignores heights; no height entry is needed.':'Ground elevation matters when the antennas are at different heights.'}
           ${i >= 2 ? `<button class="link" data-del="${i}">Remove this node</button>` : ''}</p>
       </details>
     </div>`).join('');
@@ -1912,17 +2183,21 @@ function refreshNodeCards() {
     const el = document.querySelector(`[data-a="${i}"][data-f="elev"]`); if (el && document.activeElement !== el) el.value = toDisp(a.elev);
   });
   const nSet = cfg.anchors.filter(isSet).length;
-  $('nodeHint').textContent = nSet >= 2 && cfg.anchors.length === 2 ? 'A 3rd node, off the line between A and B, removes the mirror-image problem.' : '';
+  $('nodeHint').textContent = nSet >= 2 && cfg.anchors.length === 2 ? 'Choose the experiment side for each moving node below. Keeping both on the same known side resolves the mirror choice with two nodes.' : '';
 }
 $('nodeList').addEventListener('click', (e) => {
   const s = e.target.closest('[data-set]'); if (s) { setNode(+s.dataset.set); return; }
   const p = e.target.closest('[data-place]'); if (p) { placeOnMap(+p.dataset.place); return; }
-  const d = e.target.closest('[data-del]'); if (d) { const i = +d.dataset.del; if (nodeJob) cancelJob(''); cfg.anchors.splice(i, 1); cfg.anchors.forEach((a, k) => { a.id = String.fromCharCode(65 + k); }); saveCfg(); rebuildGeometry(); renderAll(); scheduleRecompute(); }
+  const d = e.target.closest('[data-del]'); if (d) {
+    const next = clone(cfg); next.anchors.splice(+d.dataset.del, 1);
+    try { validateCfg(next); } catch (err) { setHint(err.message, 'bad'); return; }
+    if (nodeJob) cancelJob(''); cfg = next; saveCfg(); rebuildGeometry(); renderAll(); scheduleRecompute();
+  }
 });
 $('nodeList').addEventListener('toggle', (e) => { const d = e.target.closest('[data-det]'); if (d) { const i = +d.dataset.det; d.open ? openDetails.add(i) : openDetails.delete(i); } }, true);
 $('nodeList').addEventListener('change', (e) => {
   const el = e.target, i = +el.dataset.a, f = el.dataset.f; if (!f) return;
-  const a = cfg.anchors[i], v = el.value.trim();
+  const a = cfg.anchors[i], v = el.value.trim(), before = {...a};
   if (f === 'lat' || f === 'lon') {
     const m = v.match(/^\s*(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)\s*$/);
     if (f === 'lat' && m) { a.lat = +m[1]; a.lon = +m[2]; } else a[f] = v === '' ? null : Number(v);
@@ -1930,6 +2205,8 @@ $('nodeList').addEventListener('change', (e) => {
     a.src = isSet(a) ? 'typed' : 'none'; a.acc = null;
   } else if (f === 'elev' || f === 'antH') a[f] = v === '' ? 0 : fromDisp(Number(v));
   else if (Number.isFinite(Number(v))) a[f] = Number(v);
+  try { validateCfg(cfg); }
+  catch(err) { Object.assign(a,before); el.value = ['elev','antH'].includes(f) ? toDisp(a[f]) : (a[f] ?? ''); refreshNodeCards(); setHint(err.message,'bad'); return; }
   saveCfg(); rebuildGeometry(); syncNodeMarkers(); refreshNodeCards(); if (zoneLayer) zoneLayer.redraw();
   if (f === 'lat' || f === 'lon') flyToNodes();
   scheduleRecompute();
@@ -1937,8 +2214,13 @@ $('nodeList').addEventListener('change', (e) => {
 $('addNode').onclick = () => {
   if (cfg.anchors.length >= MAX_ANCHORS) return;
   const last = cfg.anchors[cfg.anchors.length - 1];
-  cfg.anchors.push({ id: String.fromCharCode(65 + cfg.anchors.length), lat: null, lon: null, elev: last.elev, antH: last.antH, A: last.A, n: last.n, src: 'none', acc: null });
-  saveCfg(); renderAll();
+  const used = new Set([...cfg.anchors, ...cfg.drones].map(n=>n.id));
+  const id = Array.from({length:MAX_ANCHORS},(_,i)=>String.fromCharCode(65+i)).find(id=>!used.has(id));
+  if (!id) { setHint('All default anchor IDs are in use. Change a moving-node ID before adding another anchor.', 'bad'); return; }
+  const next = clone(cfg);
+  next.anchors.push({ id, lat: null, lon: null, elev: last.elev, antH: last.antH, A: last.A, n: last.n, src: 'none', acc: null });
+  try { validateCfg(next); } catch (err) { setHint(err.message, 'bad'); return; }
+  cfg = next; saveCfg(); renderAll();
 };
 function renderDroneCards() {
   const pn = BASE ? BASE.plusName : 'one', mn = BASE ? BASE.minusName : 'other';
@@ -1949,11 +2231,9 @@ function renderDroneCards() {
         <div class="title"><b>${esc(droneName(d))}</b><span>Drone ${i + 1}, radio ID ${esc(d.id)}</span></div>
       </div>
       <div class="g2">
-        <label>Flight height (${us()})<input data-d="${i}" data-f="alt" type="number" step="any" value="${toDisp(d.alt)}"></label>
-        <label>Starts on which side<select data-d="${i}" data-f="side" ${GA.length > 2 ? 'disabled title="Not needed with 3+ nodes"' : ''}>
-          <option value="auto+">${esc(pn)} side of ${BASE ? `${BASE.a}-${BASE.b}` : 'the node line'}</option>
-          <option value="auto-">${esc(mn)} side of ${BASE ? `${BASE.a}-${BASE.b}` : 'the node line'}</option>
-          <option value="+">Always ${esc(pn)} side</option><option value="-">Always ${esc(mn)} side</option></select></label>
+        <label style="grid-column:1/-1">Experiment side of the anchor line<select data-d="${i}" data-f="side" ${GA.length > 2 ? 'disabled title="Not needed with 3+ nodes"' : ''}>
+          <option value="+">${esc(pn)} side of ${BASE ? `${BASE.a}–${BASE.b}` : 'the node line'}</option>
+          <option value="-">${esc(mn)} side of ${BASE ? `${BASE.a}–${BASE.b}` : 'the node line'}</option></select></label>
         <label style="grid-column:1/-1">IMU: when it zeros, the nose (IMU X axis) points
           <div class="addRow"><select data-d="${i}" data-f="noseRef">
             ${cfg.anchors.map((a) => `<option value="node:${esc(a.id)}">toward node ${esc(a.id)}</option>`).join('')}
@@ -1965,11 +2245,11 @@ function renderDroneCards() {
         <div class="g2">
           <label>Name<input data-d="${i}" data-f="name" value="${esc(d.name)}"></label>
           <label>Radio ID (firmware)<input data-d="${i}" data-f="id" value="${esc(d.id)}"></label>
-          <label style="grid-column:1/-1">Height comes from<select data-d="${i}" data-f="altMode">
-            <option value="fixed">The flight height above</option><option value="gps">The drone's GPS altitude</option><option value="msg">ALT messages</option></select></label>
+          <label>Measured antenna height (${us()})<input data-d="${i}" data-f="alt" type="number" step="any" value="${toDisp(d.alt)}" ${cfg.planar ? 'disabled title="Ignored in equal-height 2D mode"' : ''}></label>
+          <label>Height comes from<select data-d="${i}" data-f="altMode" ${cfg.planar ? 'disabled' : ''}>
+            <option value="fixed">The measured height above</option><option value="msg">Independent ALT messages</option></select></label>
         </div>
-        <p class="hint">With 2 nodes there are always two possible spots, mirrored across the line between the nodes.
-          Tell it which side the drone takes off on and it follows the track from there.</p>
+        <p class="hint">The side setting resolves the two mirrored circle intersections without using GPS. Keep the test on that side. ${cfg.planar ? 'Equal-height 2D mode ignores the stored height values; no height measurement is needed.' : 'Height values must be measured independently of GPS, above node A ground.'} GPS remains its own position track.</p>
       </details>
     </div>`).join('');
   cfg.drones.forEach((d, i) => {
@@ -1982,10 +2262,18 @@ function renderDroneCards() {
 $('droneList').addEventListener('change', (e) => {
   const el = e.target, i = +el.dataset.d, f = el.dataset.f; if (!f) return;
   const d = cfg.drones[i], v = el.value.trim();
-  if (f === 'id') { if (v && v !== d.id) { if (DS[d.id]) { DS[v] = DS[d.id]; delete DS[d.id]; } d.id = v; } }
+  if (f === 'id') {
+    if (!validMovingId(v) || cfg.anchors.some(a=>a.id===v) || cfg.drones.some((other,j)=>j!==i && other.id===v)) {
+      el.value=d.id; setHint(`Use a distinct radio ID for every node. Numbers 1 through ${MAX_ANCHORS} are reserved for anchors.`,'bad'); return;
+    }
+    if (v !== d.id) { if (DS[d.id]) { DS[v] = DS[d.id]; delete DS[d.id]; } d.id = v; }
+  }
   else if (f === 'name') d.name = v || d.id;
-  else if (f === 'alt') d.alt = fromDisp(Number(v) || 0);
-  else if (f === 'noseDeg') d.noseDeg = ((Number(v) || 0) % 360 + 360) % 360;
+  else if (f === 'alt' || f === 'noseDeg') {
+    const value=Number(v);
+    if (!Number.isFinite(value)) { el.value=f==='alt'?toDisp(d.alt):d.noseDeg; setHint('Height and heading must be finite numbers.','bad'); return; }
+    d[f]=f==='alt'?fromDisp(value):((value%360)+360)%360;
+  }
   else d[f] = v;
   if (f === 'noseRef') { renderDroneCards(); }
   if (f === 'side' && DS[d.id]) { DS[d.id].kf = null; DS[d.id].est = null; }
@@ -2000,7 +2288,7 @@ $('droneList').addEventListener('change', (e) => {
 // Flight tab: files, analysis window, drone cards at the playhead
 // =====================================================================
 const inCrop = (f, t) => !f.crop || (t >= f.crop[0] && t <= f.crop[1]);
-function statsOf(e) { e = e.filter((v) => v != null); if (!e.length) return null; let mx = 0; for (const v of e) mx = Math.max(mx, v); return { n: e.length, med: median(e), rmse: Math.sqrt(mean(e.map((v) => v * v))), max: mx }; }
+function statsOf(e) { e = e.filter(Number.isFinite); if (!e.length) return null; let mx = 0; for (const v of e) mx = Math.max(mx, v); return { n: e.length, med: median(e), rmse: Math.sqrt(mean(e.map((v) => v * v))), max: mx }; }
 const METHODS = [['radio', 'Radio', (r) => r.err], ['imu', 'IMU only', (r) => (r.imu ? r.imu.err : null)], ['fused', 'Radio + IMU', (r) => (r.fu ? r.fu.err : null)]];
 function flightStats(f, id) {
   const rows = (f.out && f.out[id] ? f.out[id].rows : []).filter((r) => inCrop(f, r.t));
@@ -2048,6 +2336,7 @@ function bars(rssi) {
 function renderFlightCards() {
   cardsDirty = false;
   const f = F();
+  renderPeerNow(f);
   if (!f) { $('liveCards').innerHTML = ''; return; }
   $('liveCards').innerHTML = cfg.drones.map((dc, i) => {
     const o = f.out[dc.id];
@@ -2055,27 +2344,29 @@ function renderFlightCards() {
         <div class="title"><b>${esc(droneName(dc))}</b><span>radio ID ${esc(dc.id)}</span></div><span class="state ${on ? 'on' : 'off'}">${esc(state)}</span></div>`;
     if (!o) return `<div class="card live">${head('Not in this flight', false)}</div>`;
     const ri = idxAt(o.rows, PH), r = ri >= 0 && PH - o.rows[ri].t < 3000 ? o.rows[ri] : null;
-    const gi = idxAt(o.gps, PH), g = gi >= 0 && PH - o.gps[gi].t < 3000 ? o.gps[gi] : null;
+    const g = recentAt(o.gps, PH), fu = recentAt(o.fusedPath || [], PH, 300);
     const st = flightStats(f, dc.id), v = (x) => (x ? fL(x.med) : '--'), nowV = (x) => (x != null ? fL(x) : '--');
-    const imuOn = o.imuStart && PH >= o.imuStart.t && PH <= o.imuEnd + 1500;
+    const ip = recentAt(o.imuPath || [], PH, 300), imuOn = !!ip;
+    const zero = ip && Number.isFinite(ip.zeroTime) ? {t:ip.zeroTime,from:ip.zeroFrom} : o.imuStart;
     const imuLine = !o.imuCount ? 'No IMU data in this log'
-      : !o.imuStart ? 'Never zeroed: the drone was never still long enough'
-      : PH < o.imuStart.t ? `Zeros at ${fmtT(o.imuStart.t - f.t0)} (first moment the drone sat still), from its ${o.imuStart.from} position`
-      : `Zeroed at ${fmtT(o.imuStart.t - f.t0)} from its ${o.imuStart.from} position${r && r.imu ? `, now ${fL(r.imu.net)} from there` : ''}`;
-    const state = r ? 'Radio fix' : g ? 'GPS only' : imuOn ? 'IMU only' : (PH < (o.rows[0] || o.gps[0] || { t: Infinity }).t ? 'Not started' : 'No signal');
-    const pos = r || g;
+      : !zero ? 'Waiting for still startup samples and a radio position'
+      : PH < zero.t ? `Zeros at ${fmtT(zero.t - f.t0)} (stationary initialization), from its ${zero.from} position`
+      : `Zeroed at ${fmtT(zero.t - f.t0)} from its ${zero.from} position${ip ? `, now ${fL(ip.net)} from there` : '; no current IMU position'}`;
+    const state = r ? 'Radio fix' : fu ? 'IMU prediction' : g ? 'GPS only' : imuOn ? 'IMU only' : (PH < (o.rows[0] || o.gps[0] || { t: Infinity }).t ? 'Not started' : 'No signal');
+    const pos = r || fu || g;
     const sig = r ? `<div class="sig">` + Object.entries(r.per).map(([id, m]) => { const ai = cfg.anchors.findIndex((a) => a.id === id);
       return `<span class="sw sq" style="background:${anchorColor(Math.max(0, ai))}"></span><span>Node ${esc(id)}</span><span>${bars(m.rssi)} <span class="num" style="color:var(--muted)">${m.rssi.toFixed(0)} dBm</span></span><b class="num">${fL(m.d)}</b>`; }).join('') + '</div>' : '';
     return `<div class="card live">
-      ${head(state, !!(r || g))}
+      ${head(state, !!(r || fu || g))}
       <div class="big">${pos ? `${pos.lat.toFixed(7)}, ${pos.lon.toFixed(7)}` : '--'}</div>
-      <div class="sub">${r ? `Radio position, &plusmn;${fL(r.sig, 0)} expected (1&sigma;), ${fL(r.u)} up` : g ? 'GPS position (no radio fix right now)' : 'Nothing at this moment'}
+      <div class="sub">${r ? `Radio position, &plusmn;${fL(r.sig, 0)} expected (1&sigma;)${cfg.planar ? ', 2D' : `, ${fL(r.u)} up`}` : fu ? `Radio + IMU prediction; last radio correction ${fmt(fu.radioAge,1)} s ago` : g ? 'GPS position (no radio fix right now)' : 'Nothing at this moment'}
         ${pos ? ` &middot; <a href="https://www.google.com/maps/search/?api=1&query=${pos.lat.toFixed(7)},${pos.lon.toFixed(7)}" target="_blank" rel="noopener">Google Maps</a>` : ''}</div>
+      <p class="hint" style="margin:6px 0">GPS reference: ${g ? `${g.lat.toFixed(7)}, ${g.lon.toFixed(7)}` : 'no current fix'}<br>Radio + IMU: ${fu ? `${fu.lat.toFixed(7)}, ${fu.lon.toFixed(7)}` : 'not initialized / no current IMU'}</p>
       <div class="hint" style="margin:6px 0 0">Distance from GPS: now / median for the analysis window</div>
       <div class="now3">
         <div><b>${nowV(r && r.err)}</b>radio<small>median ${v(st.by.radio)}</small></div>
         <div><b>${nowV(r && r.imu && r.imu.err)}</b>IMU only<small>median ${v(st.by.imu)}</small></div>
-        <div><b>${nowV(r && r.fu && r.fu.err)}</b>radio + IMU<small>median ${v(st.by.fused)}</small></div>
+        <div><b>${nowV(fu && fu.err)}</b>radio + IMU<small>median ${v(st.by.fused)}</small></div>
       </div>
       ${sig}
       ${r && r.flags ? `<ul class="flags">${r.flags.split('; ').map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
@@ -2094,6 +2385,7 @@ $('liveCards').addEventListener('click', (e) => {
 // Results tab
 // =====================================================================
 function renderStats() {
+  renderPeerStats();
   const v = (m, d = 1) => (m == null || !Number.isFinite(m)) ? '--' : (m * uk()).toFixed(d);
   const cell = (st) => st ? `<b title="RMSE ${v(st.rmse)} ${us()}, max ${v(st.max)} ${us()}, ${st.n} fixes">${v(st.med)}</b>` : '--';
   const rows = [];
@@ -2136,14 +2428,19 @@ function showFit(res, label) {
   if (!res.length) { $('fitOut').innerHTML = `<p class="hint" style="margin:0">No usable ${esc(label)} yet.</p>`; return; }
   $('fitOut').innerHTML = `<table><thead><tr><th>Node</th><th>Points</th><th>Signal @1m</th><th>n</th><th>Noise</th><th></th></tr></thead><tbody>` +
     res.map((r, i) => `<tr><td>${esc(r.id)}</td><td>${r.count}</td><td>${r.A.toFixed(1)}</td><td>${r.n.toFixed(2)}</td><td>${r.sd.toFixed(1)} dB</td>
-      <td><button class="small" data-apply="${i}">Use</button></td></tr>` + (r.note ? `<tr><td colspan="6" class="hint" style="text-align:left">${esc(r.note)}</td></tr>` : '')).join('') +
-    `</tbody></table><div class="btns"><button class="small primary" data-apply="all">Use all</button><button class="small" data-sigma="1">Also set signal noise to ${mean(res.map((r) => r.sd)).toFixed(1)} dB</button></div>
+      <td><button class="small" data-apply="${i}" ${validPathLoss(r)?'':'disabled title="Invalid path-loss fit; check calibration distances and RSSI"'}>Use</button></td></tr>` + (r.note ? `<tr><td colspan="6" class="hint" style="text-align:left">${esc(r.note)}</td></tr>` : '')).join('') +
+    `</tbody></table><div class="btns"><button class="small primary" data-apply="all" ${res.every(validPathLoss)?'':'disabled'}>Use all</button><button class="small" data-sigma="1" ${Number.isFinite(mean(res.map(r=>r.sd))) && +mean(res.map(r=>r.sd)).toFixed(1)>0?'':'disabled'}>Also set signal noise to ${mean(res.map((r) => r.sd)).toFixed(1)} dB</button></div>
     <p class="hint">From ${esc(label)}, ${fmt(Math.min(...res.map((r) => r.dmin)), 1)} to ${fmt(Math.max(...res.map((r) => r.dmax)), 1)} m.</p>`;
 }
 $('fitOut').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b || !lastFit) return;
-  if (b.dataset.sigma) { cfg.sigmaDb = +mean(lastFit.map((r) => r.sd)).toFixed(1); saveCfg(); renderSettings(); scheduleRecompute(); b.textContent = 'Done'; return; }
+  if (b.dataset.sigma) {
+    const sigma=+mean(lastFit.map((r) => r.sd)).toFixed(1);
+    if (!(Number.isFinite(sigma) && sigma>0)) { setHint('This fit does not establish a positive signal-noise estimate. Keep the current setting or collect more calibration samples.','warn'); return; }
+    cfg.sigmaDb = sigma; saveCfg(); renderSettings(); scheduleRecompute(); b.textContent = 'Done'; return;
+  }
   const list = b.dataset.apply === 'all' ? lastFit : [lastFit[+b.dataset.apply]];
+  if (!list.length || list.some(r=>!r || !validPathLoss(r) || !validPathLoss({A:+r.A.toFixed(1),n:+r.n.toFixed(2)}))) { setHint('That calibration has invalid path-loss coefficients. Check the distances and signal readings before applying it.','bad'); return; }
   for (const r of list) { const a = cfg.anchors.find((x) => x.id === r.id); if (a) { a.A = +r.A.toFixed(1); a.n = +r.n.toFixed(2); } }
   saveCfg(); rebuildGeometry(); renderNodeCards(); if (zoneLayer) zoneLayer.redraw(); scheduleRecompute();
   b.textContent = 'Applied';
@@ -2196,14 +2493,23 @@ $('fitGps').onclick = () => showFit(fitGroups(plSamples), `${plSamples.length} r
 // Settings
 // =====================================================================
 function renderSettings() {
+  renderPeerCalibration();
   $('units').value = cfg.units; $('speedSel').value = String(cfg.speed || 4);
   document.querySelectorAll('[data-s]').forEach((el) => { const k = el.dataset.s; if (el.type === 'checkbox') el.checked = !!cfg[k]; else el.value = cfg[k]; });
 }
+$('peerCalibration').addEventListener('change', (e) => {
+  const el = e.target, key = el.dataset.peer, field = el.dataset.f; if (!key || !field) return;
+  const [sender, receiver] = key.split('>'), m = { ...peerModel(sender, receiver) };
+  if (field === 'calibrated') m.calibrated = el.checked;
+  else { const v = Number(el.value); if (!Number.isFinite(v) || (field === 'A' ? v < -150 || v >= 0 : v <= 0 || v > 10)) { renderPeerCalibration(); return; } m[field] = v; m.calibrated = false; }
+  cfg.peerModels[key] = m; saveCfg(); renderPeerCalibration(); scheduleRecompute();
+});
 document.querySelectorAll('[data-s]').forEach((el) => el.addEventListener('change', () => {
   const k = el.dataset.s;
   if (el.type === 'checkbox') cfg[k] = el.checked;
   else { const v = Number(el.value); if (Number.isFinite(v) && v > 0) cfg[k] = k === 'winN' ? Math.round(v) : v; else el.value = cfg[k]; }
   saveCfg(); if (zoneLayer) zoneLayer.redraw();
+  if (k === 'planar') renderDroneCards();
   if (k !== 'surveySecs') scheduleRecompute();
 }));
 $('units').onchange = (e) => { cfg.units = e.target.value; saveCfg(); renderAll(); afterData(); };
@@ -2236,6 +2542,10 @@ const imuCSV = (f) => toCSV(['flight_time_s', 'flight', 'drone', 'drone_id', 't_
   f.imuRows.map((r) => r.map((v, i) => (typeof v === 'number' && i > 4 ? r6(v, 4) : v))));
 const plCSV = () => toCSV(['flight', 'flight_time_s', 'node', 'drone_id', 'rssi_dBm', 'true_distance_m'],
   flights.flatMap((f) => f.pl.map((p) => [f.name, r6((p.t - f.t0) / 1000), p.anchor, p.drone, p.rssi, r6(p.d)])));
+const peerCSV = (f) => toCSV(['flight_time_s', 'in_analysis_window', 'sender', 'receiver', 'sequence', 'rssi_dBm', 'median_rssi_dBm', 'snr_dB', 'window_samples', 'radio_distance_m', 'calibrated', 'gps_separation_m', 'gps_reference_dimension', 'absolute_error_m'],
+  f.peerRows.map((p) => [r6((p.t - f.t0)/1000), inCrop(f, p.t) ? 1 : 0, p.sender, p.receiver, p.seq, p.rssi, r6(p.filtered), r6(p.snr), p.samples, r6(p.distance), p.calibrated ? 1 : 0, r6(p.gpsDistance), p.gpsKind, r6(p.error)]));
+const fusedCSV = (f, id) => toCSV(['flight_time_s', 'in_analysis_window', 'drone_id', 'x_east_m', 'y_north_m', 'latitude', 'longitude', 'sigma_m', 'radio_age_s', 'recent_radio_correction', 'error_vs_gps_m', 'valid_until_s'],
+  (f.out[id]?.fusedPath || []).map((p) => [r6((p.t-f.t0)/1000), inCrop(f,p.t) ? 1 : 0, id, r6(p.x), r6(p.y), r6(p.lat,8), r6(p.lon,8), r6(p.sig), r6(p.radioAge), p.radioAge <= cfg.winSec ? 1 : 0, r6(p.err), Number.isFinite(p.validUntil)?r6((p.validUntil-f.t0)/1000):'']));
 const summaryCSV = () => toCSV(['flight', 'drone', 'method', 'fixes', 'fixes_with_gps', 'median_error_m', 'rmse_m', 'max_error_m', 'analysis_window_s', 'flight_length_s'],
   flights.flatMap((f) => cfg.drones.flatMap((dc) => { const st = flightStats(f, dc.id); if (!st.fixes) return [];
     return METHODS.map(([k, label]) => { const s = st.by[k];
@@ -2244,6 +2554,16 @@ const summaryCSV = () => toCSV(['flight', 'drone', 'method', 'fixes', 'fixes_wit
 const nodesCSV = () => toCSV(['node', 'lat', 'lon', 'ground_elev_m', 'antenna_height_m', 'set_by', 'accuracy_m', 'signal_at_1m_dBm', 'n'],
   cfg.anchors.map((a) => [a.id, a.lat, a.lon, a.elev, a.antH, a.src, r6(a.acc, 1), a.A, a.n]));
 const setupJSON = () => JSON.stringify({ cfg, calPoints }, null, 2);
+function parseSetup(text) {
+  const o = JSON.parse(text);
+  if (!isRecord(o)) throw new Error('A setup must contain an object.');
+  const next = mergeCfg(o.cfg === undefined ? o : o.cfg);
+  const points = o.calPoints === undefined ? [] : o.calPoints;
+  if (!Array.isArray(points) || points.some(p => !isRecord(p) || !next.anchors.some(a => a.id === p.anchor) ||
+      !Number.isFinite(p.d) || p.d <= 0 || !Number.isFinite(p.rssi)))
+    throw new Error('Calibration points need a known node, positive distance and finite RSSI.');
+  return {cfg:next, calPoints:points.map(p=>({...p}))};
+}
 
 const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
@@ -2270,14 +2590,28 @@ function makeZip(files) {   // files: [{name, text}], stored (no compression)
 function downloadBlob(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 const stamp = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}`; };
 
+function gpsCSV(f) {
+  return toCSV(['flight_time_s','drone_id','latitude','longitude','x_east_m','y_north_m','altitude_m','valid_until_s'],
+    Object.entries(f.out).flatMap(([id,out]) => out.gps.map(g => [r6((g.t-f.t0)/1000), id,
+      r6(g.lat,8),r6(g.lon,8),r6(g.x),r6(g.y),r6(g.alt),
+      Number.isFinite(g.validUntil) ? r6((g.validUntil-f.t0)/1000) : ''])));
+}
 $('saveBtn').onclick = () => {
   const files = [{ name: 'summary.csv', text: summaryCSV() }, { name: 'nodes.csv', text: nodesCSV() }, { name: 'signal_vs_gps.csv', text: plCSV() }, { name: 'setup.json', text: setupJSON() }];
   const used = new Set();
   for (const f of flights) {
     let dir = safeName(f.name); while (used.has(dir)) dir += '_'; used.add(dir);
     files.push({ name: `${dir}/fixes.csv`, text: fixesCSV(f) });
+    files.push({ name: `${dir}/gps.csv`, text: gpsCSV(f) });
+    for (const id of Object.keys(f.out)) if (f.out[id].fusedPath?.length)
+      files.push({ name: `${dir}/fused_path_${safeName(id)}.csv`, text: fusedCSV(f,id) });
+    if (f.peerRows.length) files.push({ name: `${dir}/peer_ranges.csv`, text: peerCSV(f) });
     if (f.imuRows.length) files.push({ name: `${dir}/imu.csv`, text: imuCSV(f) });
-    for (const fl of f.files) files.push({ name: `${dir}/logs/${safeName(fl.name)}`, text: fl.text });
+    const logNames = new Set();
+    for (const fl of f.files) {
+      let name = safeName(fl.name); while (logNames.has(name)) name = '_' + name;
+      logNames.add(name); files.push({ name: `${dir}/logs/${name}`, text: fl.text });
+    }
   }
   downloadBlob(`ME74_P2_results_${stamp()}.zip`, makeZip(files));
 };
@@ -2286,9 +2620,12 @@ $('loadSetup').onclick = () => $('setupFile').click();
 $('setupFile').onchange = async (e) => {
   const file = e.target.files[0]; if (!file) return;
   try {
-    const o = JSON.parse(await file.text()); cfg = mergeCfg(o.cfg || o);
-    if (Array.isArray(o.calPoints)) { calPoints.length = 0; calPoints.push(...o.calPoints); }
+    const next = parseSetup(await file.text());
+    if (nodeJob) cancelJob('');
+    playing = false; lastFit = null; $('fitCard').style.display = 'none';
+    cfg = next.cfg; calPoints.length = 0; calPoints.push(...next.calPoints);
     saveCfg(); rebuildGeometry(); renderAll(); syncNodeMarkers(); flyToNodes(); recomputeAll();
+    setHint('Setup loaded. Check the node positions, experiment side and initial IMU heading before replay.', 'ok');
   } catch (err) { setHint('Could not read that setup file: ' + err.message, 'bad'); }
   e.target.value = '';
 };
@@ -2312,6 +2649,7 @@ function loadParsed(parsed, name) {
   playing = false;
   addFlight(parsed, name);
   afterData(); showTab('flight'); fitAll(false);
+  setHint(`Loaded ${parsed.length} log file${parsed.length===1?'':'s'}. Replay GPS, radio and radio + IMU, then Save results.`, 'ok', 'Ready:');
 }
 $('loadBtn').onclick = () => $('logFiles').click();
 $('logFiles').onchange = (e) => { if (e.target.files.length) loadFiles([...e.target.files]); e.target.value = ''; };
@@ -2330,41 +2668,62 @@ async function connectSerial() {
   catch (e) { if (e.name !== 'NotFoundError') logLine('[dash] Connect failed: ' + e.message); return false; }
   const entry = { port, label: 'board' + (ports.length + 1), writer: port.writable.getWriter(), reader: null };
   ports.push(entry); logLine(`[dash] Connected ${entry.label}`); updateConn();
-  readLoop(entry); return true;
+  entry.readTask = readLoop(entry); return true;
 }
 async function readLoop(entry) {
-  const dec = new TextDecoderStream(); entry.port.readable.pipeTo(dec.writable).catch(() => {});
-  entry.reader = dec.readable.getReader(); let buf = '';
+  const dec = new TextDecoder('utf-8', {fatal:true});
+  entry.reader = entry.port.readable.getReader(); let buf = '';
   try {
     while (true) {
       const { value, done } = await entry.reader.read(); if (done) break;
-      buf += value; let i;
-      while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).replace(/\r$/, ''); buf = buf.slice(i + 1); if (line.trim()) handleLiveLine(line); }
-      if (buf.length > 100000) buf = '';
+      buf += dec.decode(value, {stream:true}); let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 1);
+        if (line.trim() || dump?.entry === entry) handleLiveLine(line, entry);
+      }
+      if (buf.length > 100000) throw new Error('Serial line exceeded the limit; transfer aborted');
     }
   } catch (e) { logLine(`[dash] ${entry.label} read error: ${e.message}`); }
-  finally { closeEntry(entry); }
+  finally {
+    try { entry.reader.releaseLock(); } catch (e) {}
+    entry.reader = null;
+    if (!entry.closing) closeEntry(entry);
+  }
 }
 async function closeEntry(entry) {
-  const i = ports.indexOf(entry); if (i < 0) return; ports.splice(i, 1);
+  if (entry.closing) return;
+  entry.closing = true;
+  const i = ports.indexOf(entry); if (i >= 0) ports.splice(i, 1);
+  if (dump?.entry === entry) finishDump(false);
+  if (lastDumpOk?.port === entry.port) lastDumpOk = null;
   try { if (entry.reader) await entry.reader.cancel(); } catch (e) {}
+  try { await entry.readTask; } catch (e) {}
   try { entry.writer.releaseLock(); } catch (e) {}
   try { await entry.port.close(); } catch (e) {}
   logLine(`[dash] ${entry.label} disconnected`); updateConn();
 }
 if ('serial' in navigator) navigator.serial.addEventListener('disconnect', (e) => { const en = ports.find((p) => p.port === e.target); if (en) closeEntry(en); });
-async function sendAll(text) { for (const p of ports) { try { await p.writer.write(new TextEncoder().encode(text + '\n')); } catch (e) {} } logLine('> ' + text); }
+async function sendAll(text) {
+  let sent = 0;
+  for (const p of ports) {
+    try { await p.writer.write(new TextEncoder().encode(text + '\n')); sent++; }
+    catch (e) { logLine(`[dash] ${p.label} write failed: ${e.message}`); }
+  }
+  logLine('> ' + text); return sent;
+}
 function updateConn() {
   $('connBtn').textContent = ports.length ? 'Disconnect' : 'Connect a board';
   $('connInfo').textContent = ports.length ? `${ports.length} board${ports.length > 1 ? 's' : ''} connected` : '';
   $('gpsConnBtn').textContent = ports.length ? 'GPS board connected' : 'connect GPS board';
 }
 $('connBtn').onclick = () => (ports.length ? [...ports].forEach(closeEntry) : connectSerial());
-let lastDumpOk = null;   // name of the last log read off a drone this session
+let lastDumpOk = null;   // receipt is bound to this connection, never another board
 $('listBtn').onclick = async () => { if (!ports.length && !(await connectSerial())) return; sendAll('list'); showTab('more'); };
 $('eraseBtn').onclick = async () => {
+  if (dump) { setHint('Wait for the log download to finish before erasing logs.', 'warn'); return; }
   if (!ports.length && !(await connectSerial())) return;
-  const msg = lastDumpOk ? `Erase every log on the drone? The last one read (${lastDumpOk}) is saved on this laptop.`
+  if (ports.length !== 1) { setHint('Connect exactly one drone before erasing logs.', 'bad'); return; }
+  const msg = lastDumpOk?.port === ports[0].port ? `Erase every log on the drone? The last one read (${lastDumpOk.name}) was offered for download. Check the saved file before erasing.`
                          : 'No log has been read off a drone in this session. Erase every log on the drone anyway? This cannot be undone.';
   if (!confirm(msg)) return;
   sendAll('eraseall'); showTab('more');
@@ -2372,9 +2731,9 @@ $('eraseBtn').onclick = async () => {
 $('gpsConnBtn').onclick = () => { if (!ports.length) connectSerial(); };
 $('cmdSend').onclick = () => { const v = $('cmdIn').value.trim(); if (v) { sendAll(v); $('cmdIn').value = ''; } };
 $('cmdIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('cmdSend').click(); });
-function handleLiveLine(line) {
-  if (dump) {
-    if (/^\s*(END|DUMP_END|END_DUMP)\s*$/i.test(line)) finishDump(false);
+function handleLiveLine(line, entry = null) {
+  if (dump && (!entry || dump.entry === entry)) {
+    if (/^\s*(END|DUMP_END|END_DUMP)\s*$/i.test(line)) finishDump(false, true);
     else { dump.lines.push(line); dump.last = Date.now(); }
     return;
   }
@@ -2382,7 +2741,7 @@ function handleLiveLine(line) {
   if (s.startsWith('{')) {
     let m = null; try { m = JSON.parse(s); } catch (e) {}
     if (m && m.type === 'status') {
-      const fix = m.state === 'fix' && Number.isFinite(m.lat) && Number.isFinite(m.lon);
+      const fix = m.state === 'fix' && validGeo(m.lat,m.lon);
       gpsSeen['GPS board'] = { t: now, fix, lat: m.lat, lon: m.lon, sats: m.sats };
       if (fix) surveyFeed('GPS board', m.lat, m.lon, Number.isFinite(m.alt) ? m.alt : NaN, m.sats);
       if ($('showData').checked) logLine(line);
@@ -2391,7 +2750,7 @@ function handleLiveLine(line) {
   }
   const p = s.split(',').map((x) => x.trim());
   if ((p[0] || '').toUpperCase() === 'GPS' && p.length >= 4) {
-    const lat = Number(p[2]), lon = Number(p[3]), fix = Number.isFinite(lat) && Number.isFinite(lon) && !(lat === 0 && lon === 0);
+    const lat = Number(p[2]), lon = Number(p[3]), fix = p[2] !== '' && p[3] !== '' && validGeo(lat,lon);
     gpsSeen[p[1]] = { t: now, fix, lat, lon, sats: Number(p[5]) };
     if (fix) surveyFeed(p[1], lat, lon, Number(p[4]), Number(p[5]));
     if ($('showData').checked) logLine(line);
@@ -2403,20 +2762,69 @@ let dump = null;
 $('readBtn').onclick = async () => {
   if (dump) { finishDump(true); return; }
   if (!ports.length && !(await connectSerial())) return;
-  dump = { lines: [], start: Date.now(), last: Date.now() };
-  await sendAll('dump'); updateTop();
+  if (ports.length !== 1) { setHint('Connect exactly one drone to read a log; multiple USB streams would mix files.', 'bad'); return; }
+  lastDumpOk = null;
+  dump = { lines: [], entry:ports[0], start: Date.now(), last: Date.now() };
+  if (await sendAll('dump') !== 1) { finishDump(false); return; }
+  updateTop();
 };
-function finishDump(cancel) {
+function decodeDump(lines) {
+  if (lines.some(line => /^#\s*ERROR\b/i.test(line.trim()))) throw new Error('The board reported an error');
+  const begin = lines.findIndex(line => /^# DUMP_BEGIN,\d+\s*$/.test(line));
+  const end = lines.findIndex(line => /^# DUMP_END,\d+,[0-9a-f]{8}\s*$/i.test(line));
+  if (begin < 0 && end < 0) {
+    if (lines.some(line=>/^#\s*DUMP_/i.test(line.trim()))) throw new Error('Malformed integrity marker');
+    return {text:lines.join('\n')+'\n',verified:false};
+  }
+  if (begin < 0 || end <= begin || end !== lines.length-1) throw new Error('Missing or misplaced integrity trailer');
+  const expected = Number(lines[begin].trim().split(',')[1]);
+  const trailer = lines[end].trim().split(',');
+  let text = lines.slice(begin+1,end).join('\n')+'\n';
+  let bytes = new TextEncoder().encode(text);
+  const separatorBytes=bytes.length-expected;
+  if ((separatorBytes===1 && text.endsWith('\n')) || (separatorBytes===2 && text.endsWith('\r\n'))) {
+    text=text.slice(0,-separatorBytes); bytes=new TextEncoder().encode(text);
+  }
+  if (!Number.isSafeInteger(expected) || expected!==bytes.length || Number(trailer[1])!==expected || crc32(bytes)!==parseInt(trailer[2],16))
+    throw new Error('Log byte count or checksum did not match');
+  return {text,verified:true};
+}
+function loadUsbLog(pf) {
+  const f = F(), prior = f?.files?.[0];
+  const span = fl => {
+    if (!fl.utcDated || fl.utcPairs.length<3 || !fl.lines.length) return null;
+    const shift=median(fl.utcPairs.map(([t,u])=>u-t));
+    return [fl.lines[0].t+shift,fl.lines.at(-1).t+shift];
+  };
+  const a=prior && span(prior), b=span(pf);
+  const overlap=a&&b?Math.min(a[1],b[1])-Math.max(a[0],b[0]):-1;
+  if (f?.usb && f.files.length===1 && prior.drones.length===1 && pf.drones.length===1 &&
+      prior.drones[0]!==pf.drones[0] && overlap>0 && overlap>=0.5*Math.min(a[1]-a[0],b[1]-b[0])) {
+    f.files.push({...pf,offsetS:0,drone:pf.drones[0]});
+    alignFlight(f); processFlight(f); plSamples=flights.flatMap(x=>x.pl);
+    setPH(f.t0); afterData(); showTab('flight'); fitAll(false); return true;
+  }
+  loadParsed([pf]); if (F()) F().usb=true; return false;
+}
+function finishDump(cancel, ended = false) {
   const dd = dump; dump = null; updateTop();
+  if (!dd) return;
   if (cancel) { setHint('Stopped reading the log.', 'warn'); return; }
   if (!dd.lines.length) { setHint('The drone didn\'t send a log. Its firmware needs a "dump" command that prints the saved lines, then END.', 'bad'); return; }
-  const name = `drone_log_${stamp()}.txt`, text = dd.lines.join('\n');
-  downloadBlob(name, new Blob([text + '\n'], { type: 'text/plain' }));   // keep a copy on the laptop
+  if (!ended || dd.lines.some((line) => /^#\s*ERROR\b/i.test(line))) {
+    lastDumpOk = null;
+    setHint('Log download is incomplete or the drone reported an error. Keep the logs on the drone and retry; this partial transfer was not loaded.', 'bad'); return;
+  }
+  let decoded;
+  try { decoded=decodeDump(dd.lines); }
+  catch(e) { lastDumpOk=null; setHint('Log download is incomplete: '+e.message+'. Keep the board logs and retry.','bad'); return; }
+  const name = `drone_log_${stamp()}_${Date.now()}.txt`, text = decoded.text;
   const pf = parseLog(name, text);
   if (!pf.lines.length) { setHint('Got text from the drone, but no log lines in it. See More, Log format.', 'bad'); return; }
-  loadParsed([pf]);
-  lastDumpOk = name;
-  setHint(`Read ${pf.lines.length.toLocaleString()} lines and saved ${name} to Downloads. Once you've checked it, "Erase logs on drone" (More tab) frees the drone's memory.`, 'ok', 'Done:');
+  downloadBlob(name, new Blob([text], { type: 'text/plain' }));
+  const joined=loadUsbLog(pf);
+  lastDumpOk = {name,port:dd.entry?.port,verified:decoded.verified};
+  setHint(`Read ${pf.lines.length.toLocaleString()} lines${decoded.verified?' (checksum verified)':' (older firmware: no checksum)'}. ${joined?'Paired the two node logs in this flight. ':''}Check the downloaded file before using "Erase logs on drone". Load both saved files together if they were not paired automatically.`, 'ok', 'Done:');
 }
 
 // =====================================================================
@@ -2442,7 +2850,7 @@ function demoFlight() {
   for (let ms = 0; ms <= dur * 1000; ms += 20) {
     const ts = ms / 1000;
     cfg.drones.forEach((dc, i) => {
-      const L = texts[i], T = boot[i] + ms, legacy = i === 1, u = dc.alt;
+      const L = texts[i], T = boot[i] + ms, legacy = i === 1, u = cfg.planar ? 0 : dc.alt;
       const p0 = simTruth(i, ts - 0.02), p1 = simTruth(i, ts), p2 = simTruth(i, ts + 0.02);
       const aE = (p2[0] - 2 * p1[0] + p0[0]) / 0.0004, aN = (p2[1] - 2 * p1[1] + p0[1]) / 0.0004;
       const ax = aE * Math.sin(B[i]) + aN * Math.cos(B[i]) + 0.03 + 0.08 * gauss(), ay = -aE * Math.cos(B[i]) + aN * Math.sin(B[i]) - 0.02 + 0.08 * gauss();
@@ -2457,6 +2865,9 @@ function demoFlight() {
         else L.push(`${T},RSSI,${a.id},${dc.id},${rssi},7.5`);
       });
       if (ms % 1000 === 0) {
+        const other = cfg.drones[1 - i], op = simTruth(1 - i, ts), model = peerModel(other.id, dc.id);
+        const dist = Math.max(0.3, Math.hypot(p1[0] - op[0], p1[1] - op[1], cfg.planar ? 0 : u - other.alt));
+        L.push(`${T},RSSI,${other.id},${dc.id},${Math.round(model.A - 10 * model.n * Math.log10(dist) + gauss() * cfg.simNoise)},7.5,${ms / 1000}`);
         const gp = fromENU(p1[0] + gauss(), p1[1] + gauss(), u + gauss() * 1.5), [h, m, s] = hms(utc0 + ms + 80);
         if (legacy) L.push(`${T},[GPS] {"type":"status","state":"fix","sats":9,"hdop":0.9,"lat":${gp[0].toFixed(7)},"lon":${gp[1].toFixed(7)},"speed":0,"utc":"${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${s.toFixed(2).padStart(5, '0')}"}`);
         else L.push(`${T},GPS,${dc.id},${gp[0].toFixed(7)},${gp[1].toFixed(7)},${gp[2].toFixed(1)},9,0.9,${String(h).padStart(2, '0')}${String(m).padStart(2, '0')}${s.toFixed(2).padStart(5, '0')}`);
@@ -2560,7 +2971,8 @@ function currentPoints() {
   const f = F(), pts = []; if (!f) return pts;
   for (const o of Object.values(f.out)) {
     const ri = idxAt(o.rows, PH); if (ri >= 0 && PH - o.rows[ri].t < 3000) pts.push([o.rows[ri].lat, o.rows[ri].lon]);
-    const gi = idxAt(o.gps, PH); if (gi >= 0 && PH - o.gps[gi].t < 3000) pts.push([o.gps[gi].lat, o.gps[gi].lon]);
+    const g = recentAt(o.gps, PH); if (g) pts.push([g.lat, g.lon]);
+    const fu = recentAt(o.fusedPath || [], PH, 300); if (fu) pts.push([fu.lat, fu.lon]);
   }
   return pts;
 }
@@ -2570,14 +2982,14 @@ function updateMapLayers() {
   cfg.drones.forEach((dc, i) => {
     const o = f && f.out[dc.id], Ly = droneLayer(dc, i);
     if (!o) { Ly.group.clearLayers(); Ly.rings = []; return; }
-    const rows = trailOf(o.rows), gps = trailOf(o.gps), imu = trailOf(o.imuPath);
-    Ly.track.setLatLngs(T.radio ? rows.map((r) => [r.lat, r.lon]) : []); showLayer(Ly, Ly.track, T.radio);
-    Ly.fusedTrack.setLatLngs(T.fused ? rows.filter((r) => r.fu).map((r) => [r.fu.lat, r.fu.lon]) : []); showLayer(Ly, Ly.fusedTrack, T.fused);
-    Ly.gpsTrack.setLatLngs(T.gps ? gps.map((p) => [p.lat, p.lon]) : []); showLayer(Ly, Ly.gpsTrack, T.gps);
-    Ly.imuTrack.setLatLngs(T.imu ? imu.map((p) => [p.lat, p.lon]) : []); showLayer(Ly, Ly.imuTrack, T.imu);
+    const rows = trailOf(o.rows), gps = trailOf(o.gps), imu = trailOf(o.imuPath), fused = trailOf(o.fusedPath || []);
+    Ly.track.setLatLngs(T.radio ? trackSegments(rows, cfg.winSec * 1000 + 500) : []); showLayer(Ly, Ly.track, T.radio);
+    Ly.fusedTrack.setLatLngs(T.fused ? trackSegments(fused, 300) : []); showLayer(Ly, Ly.fusedTrack, T.fused);
+    Ly.gpsTrack.setLatLngs(T.gps ? trackSegments(gps, 1500) : []); showLayer(Ly, Ly.gpsTrack, T.gps);
+    Ly.imuTrack.setLatLngs(T.imu ? trackSegments(imu, 300) : []); showLayer(Ly, Ly.imuTrack, T.imu);
     const ri = idxAt(o.rows, PH), r = ri >= 0 && PH - o.rows[ri].t < 3000 ? o.rows[ri] : null;
-    const g = gps.length && PH - gps[gps.length - 1].t < 3000 ? gps[gps.length - 1] : null;
-    const ip = imu.length && PH <= o.imuEnd + 1500 ? imu[imu.length - 1] : null;
+    const g = recentAt(o.gps, PH), fp = recentAt(o.fusedPath || [], PH, 300);
+    const ip = recentAt(o.imuPath, PH, 300);
     // radio marker (labeled) + expected accuracy
     if (T.radio && r) {
       Ly.marker.setLatLng([r.lat, r.lon]);
@@ -2587,12 +2999,12 @@ function updateMapLayers() {
     }
     showLayer(Ly, Ly.marker, !!(T.radio && r)); showLayer(Ly, Ly.acc, !!(T.radio && r && r.sig < 500));
     // when there is no radio fix, label the GPS position instead
-    if (!(T.radio && r) && g) { Ly.marker.setLatLng([g.lat, g.lon]); Ly.marker.setIcon(Ly.icon || (Ly.icon = L_icon(dc, i))); showLayer(Ly, Ly.marker, true); }
-    if (T.gps && g) { Ly.gps.setLatLng([g.lat, g.lon]); Ly.gpsIn.setLatLng([g.lat, g.lon]); }
+    if (!(T.radio && r) && T.gps && g) { Ly.marker.setLatLng([g.lat, g.lon]); Ly.marker.setIcon(Ly.icon || (Ly.icon = L_icon(dc, i))); Ly.marker.unbindTooltip().bindTooltip(`<b>${esc(droneName(dc))}, GPS reference</b><br>No current radio fix`, { direction: 'right', offset: [14, 0] }); showLayer(Ly, Ly.marker, true); }
+    if (T.gps && g) { Ly.gps.setLatLng([g.lat, g.lon]); Ly.gpsIn.setLatLng([g.lat, g.lon]); Ly.gps.unbindTooltip().bindTooltip(`<b>${esc(droneName(dc))}, GPS reference</b><br>${g.lat.toFixed(7)}, ${g.lon.toFixed(7)}`); }
     showLayer(Ly, Ly.gps, !!(T.gps && g)); showLayer(Ly, Ly.gpsIn, !!(T.gps && g));
-    if (T.fused && r && r.fu) { Ly.fusedDot.setLatLng([r.fu.lat, r.fu.lon]);
-      Ly.fusedDot.unbindTooltip().bindTooltip(`<b>${esc(droneName(dc))}, radio + IMU</b><br>&plusmn;${fL(r.fu.sig, 0)}${r.fu.err != null ? `, ${fL(r.fu.err)} from its GPS` : ''}`, { direction: 'right', offset: [8, 0] }); }
-    showLayer(Ly, Ly.fusedDot, !!(T.fused && r && r.fu));
+    if (T.fused && fp) { Ly.fusedDot.setLatLng([fp.lat, fp.lon]);
+      Ly.fusedDot.unbindTooltip().bindTooltip(`<b>${esc(droneName(dc))}, radio + IMU</b><br>&plusmn;${fL(fp.sig, 0)}${fp.err != null ? `, ${fL(fp.err)} from GPS` : ''}<br>Last radio correction ${fmt(fp.radioAge,1)} s ago`, { direction: 'right', offset: [8, 0] }); }
+    showLayer(Ly, Ly.fusedDot, !!(T.fused && fp));
     if (T.imu && ip) { Ly.imuDot.setLatLng([ip.lat, ip.lon]);
       Ly.imuDot.unbindTooltip().bindTooltip(`<b>${esc(droneName(dc))}, IMU only</b>${r && r.imu && r.imu.err != null ? `<br>${fL(r.imu.err)} from its GPS` : ''}`, { direction: 'right', offset: [8, 0] }); }
     showLayer(Ly, Ly.imuDot, !!(T.imu && ip));
@@ -2620,7 +3032,7 @@ const ZoneLayer = L.Layer.extend({
     c.width = size.x; c.height = size.y; c.style.width = size.x + 'px'; c.style.height = size.y + 'px';
     const ctx = c.getContext('2d'); ctx.clearRect(0, 0, size.x, size.y);
     if (!REF || GA.length < 2) return;
-    const cell = 12, hgt = cfg.drones[0] ? cfg.drones[0].alt : 10, rgb = cssVar('--zone');
+    const cell = 12, hgt = cfg.planar ? 0 : cfg.drones[0] ? cfg.drones[0].alt : 10, rgb = cssVar('--zone');
     for (let py = 0; py < size.y; py += cell) for (let px = 0; px < size.x; px += cell) {
       const ll = m.containerPointToLatLng([px + cell / 2, py + cell / 2]), p = toENU(ll.lat, ll.lng, REF.h), e = expectedError(p[0], p[1], hgt);
       const al = e < 5 ? 0.42 : e < 10 ? 0.27 : e < 20 ? 0.13 : 0;

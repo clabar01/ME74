@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ME74 direct peer calibration</title>
+<style>
+  :root { color-scheme:light; font-family:Arial,Helvetica,sans-serif; color:#17212b; background:#eef1f4; }
+  body { max-width:1000px; margin:32px auto; padding:32px 36px; background:white; line-height:1.55; }
+  h1 { margin:0 0 8px; font-size:29px; line-height:1.2; color:#111; }
+  h2 { margin:26px 0 8px; font-size:20px; color:#111; }
+  p { margin:8px 0 12px; }
+  .meta,.hint { color:#56616c; font-size:14px; }
+  ol { padding-left:24px; }
+  li { margin:7px 0; }
+  table { width:100%; border-collapse:collapse; margin:16px 0; table-layout:fixed; }
+  th,td { padding:12px 14px; border:1px solid #d9d9d9; text-align:left; }
+  th { background:#e8eff5; color:#111; line-height:1.35; }
+  th:first-child { width:30%; }
+  input { width:100%; box-sizing:border-box; padding:9px 10px; border:1px solid #8a97a3; border-radius:3px; font-size:17px; color:#111; background:white; }
+  button { padding:10px 14px; border:1px solid #6c7e8f; border-radius:3px; font-size:15px; background:#f5f7f9; color:#17212b; cursor:pointer; margin-right:8px; }
+  button:focus-visible,input:focus-visible { outline:3px solid #2082ce; outline-offset:2px; }
+  .fits { display:grid; grid-template-columns:1fr 1fr; gap:28px; }
+  .fit { border-top:2px solid #aab8c5; padding-top:12px; }
+  .fit h2 { margin-top:0; }
+  .values { font-size:20px; font-weight:bold; color:#102d43; }
+  .error { color:#9c2121; }
+  .warning { color:#805a00; }
+  code { font-size:14px; }
+  @media(max-width:680px) { body { margin:0; padding:24px 18px; } th,td { padding:8px; } .fits { grid-template-columns:1fr; gap:12px; } }
+  @media print { @page { size:letter; margin:0.65in; } body { margin:0; padding:0; max-width:none; font-size:10pt; background:white; } h1 { font-size:20pt; } h2 { font-size:13pt; } .meta,.hint { font-size:9pt; } input { padding:4px; font-size:11pt; } th,td { padding:6px; } button { display:none; } .fits { break-inside:avoid; } .values { font-size:13pt; } }
+</style>
+</head>
+<body>
+<h1>ME74 direct peer calibration</h1>
+<p class="meta">Testing kit v5 | Works offline | Measured distances only</p>
+<p>Fit a separate radio model for each moving-to-moving direction, then enter the results in the main dashboard. This page does not connect to boards or change the dashboard.</p>
+<ol>
+  <li>Record both moving nodes at measured antenna separations such as <strong>10, 20, 35, 50 and 60 metres</strong>. Keep antennas at the trial height and orientation, with bodies positioned as they will be during the pass. Hold still for <strong>20 seconds per distance</strong>; write down the hold times. Record a separate calibration run.</li>
+  <li>Load both saved calibration logs together in the main dashboard. In <strong>Flight &gt; Direct moving-to-moving range</strong>, move the timeline to at least 10 seconds into each hold. Copy the displayed <strong>dBm</strong> value for each direction into the table below. That value is the current filtered median RSSI. Do not copy the estimated distance in metres.</li>
+  <li>Enter at least <strong>three distinct measured distances</strong> per direction. D1 &rarr; D2 means D1 transmitted and D2 received. Use the matching displayed direction even if the board names have been changed.</li>
+  <li>Copy each valid result into <strong>Calibrate &gt; Moving-to-moving calibration</strong> in the main dashboard: <strong>RSSI at 1 m (dBm)</strong> and <strong>Path-loss exponent n</strong>. Check <strong>Calibrated with measured distances</strong> for that direction, then save the dashboard setup.</li>
+</ol>
+<h2>Measured holds</h2>
+<p class="hint">RSSI fields start blank. Results update as you type. Blank RSSI cells are omitted for that direction. Entries are not saved when you close this page; print this page or keep the values with your trial notes.</p>
+<table>
+  <thead><tr><th>Measured separation<br>metres</th><th>D1 &rarr; D2 RSSI<br>dBm</th><th>D2 &rarr; D1 RSSI<br>dBm</th></tr></thead>
+  <tbody id="points"></tbody>
+</table>
+<p><button id="add" type="button">Add another hold</button><button id="clear" type="button">Clear signal values</button><button id="print" type="button">Print this calibration</button></p>
+<div class="fits" aria-live="polite" aria-atomic="true">
+  <section class="fit" id="fit12"></section>
+  <section class="fit" id="fit21"></section>
+</div>
+<h2>What the fit means</h2>
+<p>The model is <code>RSSI = A - 10 n log10(distance in metres)</code>. This page fits a straight line to RSSI versus the logarithm of measured distance. A is the fitted signal at 1 metre; n describes how quickly it falls. The residual RMS describes scatter around these calibration points, not position accuracy.</p>
+<p class="hint">A quick fit from displayed medians is sensitive to multipath, body shielding and antenna orientation. Keep the raw hold logs and the measured-distance notes. Use separate walking trials to evaluate accuracy. GPS does not enter this calibration. An invalid or unstable fit should be repeated, not marked calibrated.</p>
+<script>
+'use strict';
+const points = document.getElementById('points');
+function addRow(distance='') {
+  const row=document.createElement('tr');
+  for (const [column,label,value] of [['distance','Measured separation in metres',distance],['rssi12','D1 to D2 RSSI in dBm',''],['rssi21','D2 to D1 RSSI in dBm','']]) {
+    const cell=document.createElement('td'), input=document.createElement('input');
+    input.type='number'; input.step='any'; input.className=column; input.setAttribute('aria-label',label+' for hold '+(points.rows.length+1));
+    if(column==='distance') input.min='0.001'; else {input.min='-150';input.max='-0.01';input.placeholder='Enter dBm';}
+    input.value=value; input.addEventListener('input',update); cell.appendChild(input); row.appendChild(cell);
+  }
+  points.appendChild(row);
+}
+// This pure fit function is also exercised by the test harness.
+function fitModel(rows) {
+  const used=[];
+  for (let i=0;i<rows.length;i++) {
+    const row=rows[i], rssiText=String(row.rssi).trim(), distanceText=String(row.distance).trim();
+    if(rssiText==='') continue;
+    const distance=Number(distanceText), rssi=Number(rssiText);
+    if(!distanceText || !Number.isFinite(distance) || distance<=0) return {error:'Hold '+(i+1)+': enter a positive measured distance.'};
+    if(!Number.isFinite(rssi) || rssi < -150 || rssi >= 0) return {error:'Hold '+(i+1)+': RSSI must be at least -150 dBm and below 0 dBm.'};
+    used.push({distance,rssi,x:Math.log10(distance)});
+  }
+  if(used.length<3) return {error:'Enter at least three measured distances and signal values for this direction.'};
+  if(new Set(used.map(p=>p.distance)).size<3) return {error:'Use at least three distinct measured distances for this direction.'};
+  const xMean=used.reduce((s,p)=>s+p.x,0)/used.length, yMean=used.reduce((s,p)=>s+p.rssi,0)/used.length;
+  const xx=used.reduce((s,p)=>s+(p.x-xMean)**2,0), xy=used.reduce((s,p)=>s+(p.x-xMean)*(p.rssi-yMean),0);
+  if(!Number.isFinite(xx) || xx<1e-10) return {error:'The distances are too close together to fit a reliable slope.'};
+  const slope=xy/xx, A=yMean-slope*xMean, n=-slope/10;
+  const roundedA=Number(A.toFixed(1)), roundedN=Number(n.toFixed(2));
+  if(!Number.isFinite(A) || !Number.isFinite(n) || A < -150 || A >= 0 || n<=0 || n>10 || roundedA < -150 || roundedA > -1 || roundedN<0.1 || roundedN>10) return {error:'This fit is outside the dashboard entry limits (A: -150 to -1 dBm; n: 0.1 to 10). Check distances, directions and signal readings; repeat the holds if needed.'};
+  const rms=Math.sqrt(used.reduce((s,p)=>s+(p.rssi-(A+slope*p.x))**2,0)/used.length);
+  const minD=Math.min(...used.map(p=>p.distance)), maxD=Math.max(...used.map(p=>p.distance));
+  const warnings=[];
+  if(maxD/minD<4) warnings.push('The distance span is narrow. Include distances at least four times apart if the site allows.');
+  if(rms>4) warnings.push('The fit has substantial signal scatter. Repeat the holds and check antenna/body orientation.');
+  return {A,n,roundedA,roundedN,rms,count:used.length,minD,maxD,warnings};
+}
+function update() {
+  for (const [column,target,title] of [['rssi12','fit12','D1 \u2192 D2'],['rssi21','fit21','D2 \u2192 D1']]) {
+    const rows=Array.from(points.rows,r=>({distance:r.querySelector('.distance').value,rssi:r.querySelector('.'+column).value}));
+    const result=fitModel(rows), panel=document.getElementById(target);
+    panel.replaceChildren();
+    const heading=document.createElement('h2');heading.textContent=title;panel.appendChild(heading);
+    function paragraph(content,cls='') {const p=document.createElement('p');p.textContent=content;p.className=cls;panel.appendChild(p);}
+    if(result.error) {paragraph(result.error,'error');continue;}
+    paragraph('RSSI at 1 m (A): '+result.roundedA.toFixed(1)+' dBm','values');
+    paragraph('Path-loss exponent n: '+result.roundedN.toFixed(2),'values');
+    paragraph(result.count+' points, '+result.minD+' to '+result.maxD+' m. Residual RMS: '+result.rms.toFixed(2)+' dB.','hint');
+    for(const warning of result.warnings) paragraph(warning,'warning');
+  }
+}
+document.getElementById('add').addEventListener('click',()=>{addRow();update();});
+document.getElementById('clear').addEventListener('click',()=>{points.querySelectorAll('.rssi12,.rssi21').forEach(e=>e.value='');update();});
+document.getElementById('print').addEventListener('click',()=>window.print());
+for(const distance of [10,20,35,50,60]) addRow(distance);
+update();
+</script>
+</body>
+</html>
